@@ -1,0 +1,631 @@
+{
+  "scar_deep_no_bridge": {
+    "enable_bridge": false,
+    "relay_organ_rank": 8,
+    "rho_final": 1.0103,
+    "train": {
+      "params": 6766705,
+      "step1_grad_norm": 24.13,
+      "val_loss_start": 3.54184,
+      "val_loss_best": 0.69121,
+      "best_step": 120,
+      "seconds": 1738.49,
+      "curve": [
+        {
+          "step": 0,
+          "val_loss": 3.54184
+        },
+        {
+          "step": 1,
+          "train_loss": 3.86404,
+          "val_loss": 3.41,
+          "grad_norm": 24.13
+        },
+        {
+          "step": 20,
+          "train_loss": 0.80297,
+          "val_loss": 1.14219,
+          "grad_norm": 11.1348
+        },
+        {
+          "step": 40,
+          "train_loss": 0.49888,
+          "val_loss": 0.88305,
+          "grad_norm": 7.5395
+        },
+        {
+          "step": 60,
+          "train_loss": 0.37481,
+          "val_loss": 0.73065,
+          "grad_norm": 4.3184
+        },
+        {
+          "step": 80,
+          "train_loss": 0.51706,
+          "val_loss": 0.71213,
+          "grad_norm": 4.6699
+        },
+        {
+          "step": 100,
+          "train_loss": 0.48115,
+          "val_loss": 0.72675,
+          "grad_norm": 5.1388
+        },
+        {
+          "step": 120,
+          "train_loss": 0.41817,
+          "val_loss": 0.69121,
+          "grad_norm": 4.2863
+        },
+        {
+          "step": 140,
+          "train_loss": 0.57942,
+          "val_loss": 0.70688,
+          "grad_norm": 5.8085
+        },
+        {
+          "step": 160,
+          "train_loss": 0.14495,
+          "val_loss": 0.72937,
+          "grad_norm": 7.5981
+        }
+      ]
+    },
+    "pool_test": {
+      "n": 120,
+      "accuracy": 0.6416666666666667,
+      "by_group": {
+        "1": {
+          "n": 3,
+          "acc": 0.3333333333333333
+        },
+        "2": {
+          "n": 4,
+          "acc": 0.75
+        },
+        "3": {
+          "n": 3,
+          "acc": 0.3333333333333333
+        },
+        "4": {
+          "n": 2,
+          "acc": 1.0
+        },
+        "5": {
+          "n": 1,
+          "acc": 1.0
+        },
+        "apps": {
+          "n": 2,
+          "acc": 0.0
+        },
+        "aqua": {
+          "n": 12,
+          "acc": 0.4166666666666667
+        },
+        "aqua_free": {
+          "n": 3,
+          "acc": 1.0
+        },
+        "boolq": {
+          "n": 5,
+          "acc": 0.8
+        },
+        "commonsense": {
+          "n": 8,
+          "acc": 1.0
+        },
+        "dolly": {
+          "n": 7,
+          "acc": 0.7142857142857143
+        },
+        "drop": {
+          "n": 7,
+          "acc": 0.7142857142857143
+        },
+        "folio": {
+          "n": 2,
+          "acc": 1.0
+        },
+        "folio_free": {
+          "n": 2,
+          "acc": 0.5
+        },
+        "forge": {
+          "n": 5,
+          "acc": 0.8
+        },
+        "gsm8k": {
+          "n": 19,
+          "acc": 0.47368421052631576
+        },
+        "gsm8k_free": {
+          "n": 4,
+          "acc": 0.25
+        },
+        "hotpot": {
+          "n": 1,
+          "acc": 1.0
+        },
+        "hotpot_passages": {
+          "n": 7,
+          "acc": 0.8571428571428571
+        },
+        "mbpp": {
+          "n": 3,
+          "acc": 0.0
+        },
+        "openbookqa": {
+          "n": 4,
+          "acc": 1.0
+        },
+        "qasc": {
+          "n": 6,
+          "acc": 0.5
+        },
+        "ropes": {
+          "n": 2,
+          "acc": 1.0
+        },
+        "strategyqa": {
+          "n": 6,
+          "acc": 1.0
+        },
+        "trivia": {
+          "n": 1,
+          "acc": 0.0
+        },
+        "trivia_free": {
+          "n": 1,
+          "acc": 0.0
+        }
+      }
+    },
+    "pool_depth": {
+      "n": 150,
+      "accuracy": 0.6133333333333333,
+      "by_group": {
+        "1": {
+          "n": 56,
+          "acc": 0.375
+        },
+        "2": {
+          "n": 23,
+          "acc": 0.6521739130434783
+        },
+        "3": {
+          "n": 32,
+          "acc": 0.75
+        },
+        "4": {
+          "n": 21,
+          "acc": 0.7142857142857143
+        },
+        "5": {
+          "n": 18,
+          "acc": 0.9444444444444444
+        }
+      }
+    }
+  },
+  "scar_deep_with_bridge": {
+    "enable_bridge": true,
+    "relay_organ_rank": 6,
+    "rho_final": 1.01,
+    "train": {
+      "params": 5591155,
+      "step1_grad_norm": 128.7925,
+      "val_loss_start": 3.54184,
+      "val_loss_best": 0.66093,
+      "best_step": 80,
+      "seconds": 1737.34,
+      "curve": [
+        {
+          "step": 0,
+          "val_loss": 3.54184
+        },
+        {
+          "step": 1,
+          "train_loss": 3.86404,
+          "val_loss": 3.25441,
+          "grad_norm": 128.7925
+        },
+        {
+          "step": 20,
+          "train_loss": 0.82209,
+          "val_loss": 1.08544,
+          "grad_norm": 15.4849
+        },
+        {
+          "step": 40,
+          "train_loss": 0.30344,
+          "val_loss": 0.88286,
+          "grad_norm": 4.4868
+        },
+        {
+          "step": 60,
+          "train_loss": 0.31515,
+          "val_loss": 0.72133,
+          "grad_norm": 5.1364
+        },
+        {
+          "step": 80,
+          "train_loss": 0.40936,
+          "val_loss": 0.66093,
+          "grad_norm": 5.5896
+        },
+        {
+          "step": 100,
+          "train_loss": 0.4157,
+          "val_loss": 0.69557,
+          "grad_norm": 4.8595
+        },
+        {
+          "step": 120,
+          "train_loss": 0.37431,
+          "val_loss": 0.71999,
+          "grad_norm": 1.8286
+        },
+        {
+          "step": 140,
+          "train_loss": 0.81867,
+          "val_loss": 0.76725,
+          "grad_norm": 13.0067
+        },
+        {
+          "step": 160,
+          "train_loss": 0.03643,
+          "val_loss": 0.74494,
+          "grad_norm": 4.833
+        }
+      ]
+    },
+    "pool_test": {
+      "n": 120,
+      "accuracy": 0.6083333333333333,
+      "by_group": {
+        "1": {
+          "n": 3,
+          "acc": 0.3333333333333333
+        },
+        "2": {
+          "n": 4,
+          "acc": 0.75
+        },
+        "3": {
+          "n": 3,
+          "acc": 0.3333333333333333
+        },
+        "4": {
+          "n": 2,
+          "acc": 1.0
+        },
+        "5": {
+          "n": 1,
+          "acc": 1.0
+        },
+        "apps": {
+          "n": 2,
+          "acc": 0.0
+        },
+        "aqua": {
+          "n": 12,
+          "acc": 0.6666666666666666
+        },
+        "aqua_free": {
+          "n": 3,
+          "acc": 0.3333333333333333
+        },
+        "boolq": {
+          "n": 5,
+          "acc": 0.8
+        },
+        "commonsense": {
+          "n": 8,
+          "acc": 1.0
+        },
+        "dolly": {
+          "n": 7,
+          "acc": 1.0
+        },
+        "drop": {
+          "n": 7,
+          "acc": 0.7142857142857143
+        },
+        "folio": {
+          "n": 2,
+          "acc": 0.5
+        },
+        "folio_free": {
+          "n": 2,
+          "acc": 0.5
+        },
+        "forge": {
+          "n": 5,
+          "acc": 0.8
+        },
+        "gsm8k": {
+          "n": 19,
+          "acc": 0.3684210526315789
+        },
+        "gsm8k_free": {
+          "n": 4,
+          "acc": 0.0
+        },
+        "hotpot": {
+          "n": 1,
+          "acc": 0.0
+        },
+        "hotpot_passages": {
+          "n": 7,
+          "acc": 0.8571428571428571
+        },
+        "mbpp": {
+          "n": 3,
+          "acc": 0.0
+        },
+        "openbookqa": {
+          "n": 4,
+          "acc": 1.0
+        },
+        "qasc": {
+          "n": 6,
+          "acc": 0.5
+        },
+        "ropes": {
+          "n": 2,
+          "acc": 1.0
+        },
+        "strategyqa": {
+          "n": 6,
+          "acc": 0.6666666666666666
+        },
+        "trivia": {
+          "n": 1,
+          "acc": 0.0
+        },
+        "trivia_free": {
+          "n": 1,
+          "acc": 0.0
+        }
+      }
+    },
+    "pool_depth": {
+      "n": 150,
+      "accuracy": 0.5933333333333334,
+      "by_group": {
+        "1": {
+          "n": 56,
+          "acc": 0.5357142857142857
+        },
+        "2": {
+          "n": 23,
+          "acc": 0.4782608695652174
+        },
+        "3": {
+          "n": 32,
+          "acc": 0.65625
+        },
+        "4": {
+          "n": 21,
+          "acc": 0.7142857142857143
+        },
+        "5": {
+          "n": 18,
+          "acc": 0.6666666666666666
+        }
+      }
+    },
+    "bridge_beta_final": [
+      0.00275,
+      0.00417
+    ]
+  },
+  "plain_lora_matched": {
+    "rank": 11,
+    "train": {
+      "params": 6589440,
+      "step1_grad_norm": 9.3608,
+      "val_loss_start": 3.52314,
+      "val_loss_best": 0.59877,
+      "best_step": 160,
+      "seconds": 784.63,
+      "curve": [
+        {
+          "step": 0,
+          "val_loss": 3.52314
+        },
+        {
+          "step": 1,
+          "train_loss": 3.86404,
+          "val_loss": 3.35227,
+          "grad_norm": 9.3608
+        },
+        {
+          "step": 20,
+          "train_loss": 0.42345,
+          "val_loss": 0.7261,
+          "grad_norm": 4.4257
+        },
+        {
+          "step": 40,
+          "train_loss": 0.14134,
+          "val_loss": 0.80941,
+          "grad_norm": 4.191
+        },
+        {
+          "step": 60,
+          "train_loss": 0.23619,
+          "val_loss": 0.62331,
+          "grad_norm": 2.2017
+        },
+        {
+          "step": 80,
+          "train_loss": 0.38991,
+          "val_loss": 0.60155,
+          "grad_norm": 3.4682
+        },
+        {
+          "step": 100,
+          "train_loss": 0.81788,
+          "val_loss": 0.65187,
+          "grad_norm": 6.5352
+        },
+        {
+          "step": 120,
+          "train_loss": 0.33929,
+          "val_loss": 0.60013,
+          "grad_norm": 1.0301
+        },
+        {
+          "step": 140,
+          "train_loss": 0.53043,
+          "val_loss": 0.64002,
+          "grad_norm": 4.7905
+        },
+        {
+          "step": 160,
+          "train_loss": 0.05392,
+          "val_loss": 0.59877,
+          "grad_norm": 0.9026
+        }
+      ]
+    },
+    "pool_test": {
+      "n": 120,
+      "accuracy": 0.6166666666666667,
+      "by_group": {
+        "1": {
+          "n": 3,
+          "acc": 0.6666666666666666
+        },
+        "2": {
+          "n": 4,
+          "acc": 0.5
+        },
+        "3": {
+          "n": 3,
+          "acc": 0.3333333333333333
+        },
+        "4": {
+          "n": 2,
+          "acc": 0.5
+        },
+        "5": {
+          "n": 1,
+          "acc": 1.0
+        },
+        "apps": {
+          "n": 2,
+          "acc": 0.0
+        },
+        "aqua": {
+          "n": 12,
+          "acc": 0.4166666666666667
+        },
+        "aqua_free": {
+          "n": 3,
+          "acc": 1.0
+        },
+        "boolq": {
+          "n": 5,
+          "acc": 1.0
+        },
+        "commonsense": {
+          "n": 8,
+          "acc": 1.0
+        },
+        "dolly": {
+          "n": 7,
+          "acc": 0.42857142857142855
+        },
+        "drop": {
+          "n": 7,
+          "acc": 0.7142857142857143
+        },
+        "folio": {
+          "n": 2,
+          "acc": 0.5
+        },
+        "folio_free": {
+          "n": 2,
+          "acc": 0.5
+        },
+        "forge": {
+          "n": 5,
+          "acc": 0.8
+        },
+        "gsm8k": {
+          "n": 19,
+          "acc": 0.47368421052631576
+        },
+        "gsm8k_free": {
+          "n": 4,
+          "acc": 0.75
+        },
+        "hotpot": {
+          "n": 1,
+          "acc": 1.0
+        },
+        "hotpot_passages": {
+          "n": 7,
+          "acc": 0.8571428571428571
+        },
+        "mbpp": {
+          "n": 3,
+          "acc": 0.0
+        },
+        "openbookqa": {
+          "n": 4,
+          "acc": 1.0
+        },
+        "qasc": {
+          "n": 6,
+          "acc": 0.5
+        },
+        "ropes": {
+          "n": 2,
+          "acc": 1.0
+        },
+        "strategyqa": {
+          "n": 6,
+          "acc": 0.6666666666666666
+        },
+        "trivia": {
+          "n": 1,
+          "acc": 0.0
+        },
+        "trivia_free": {
+          "n": 1,
+          "acc": 0.0
+        }
+      }
+    },
+    "pool_depth": {
+      "n": 150,
+      "accuracy": 0.56,
+      "by_group": {
+        "1": {
+          "n": 56,
+          "acc": 0.6607142857142857
+        },
+        "2": {
+          "n": 23,
+          "acc": 0.5652173913043478
+        },
+        "3": {
+          "n": 32,
+          "acc": 0.53125
+        },
+        "4": {
+          "n": 21,
+          "acc": 0.47619047619047616
+        },
+        "5": {
+          "n": 18,
+          "acc": 0.3888888888888889
+        }
+      }
+    }
+  }
+}

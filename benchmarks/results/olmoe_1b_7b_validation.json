@@ -1,0 +1,1146 @@
+{
+  "version": "1.0",
+  "model": "allenai/OLMoE-1B-7B-0924-Instruct",
+  "load_seconds": 56.89375279199999,
+  "hybrid_moe_atlas": {
+    "scan_seconds": 1.6165474670001458,
+    "live_cal_seconds": 6.227346946999887,
+    "wipe_late_half": {
+      "base_ppl": 13.80284391090756,
+      "calib_tokens": 4096,
+      "live_cal_seconds": 6.227346946999887,
+      "wipe_8of64": {
+        "hybrid_live_wemg_ppl": 14.771143749885798,
+        "hybrid_live_wemg_delta_pct": 7.015219799834502,
+        "static_wemg_only_ppl": 15.64570047097661,
+        "static_wemg_only_delta_pct": 13.351281605182473,
+        "random_ppl": 15.725291691701408,
+        "random_delta_pct": 13.927910749426443,
+        "top_live_specialist_ppl": 24.594765664965493,
+        "top_live_specialist_delta_pct": 78.1862188960184
+      },
+      "wipe_16of64": {
+        "hybrid_live_wemg_ppl": 16.64600151972539,
+        "hybrid_live_wemg_delta_pct": 20.598346450698138,
+        "static_wemg_only_ppl": 20.584630313007835,
+        "static_wemg_only_delta_pct": 49.133254319720564,
+        "random_ppl": 18.04099521561643,
+        "random_delta_pct": 30.704913654494874,
+        "top_live_specialist_ppl": 54.90251436166989,
+        "top_live_specialist_delta_pct": 297.7623359073395
+      }
+    }
+  },
+  "moe_aim_wemg_delta_organ": {
+    "base_causal_test": 0.49166666666666664,
+    "budget_plan": {
+      "aim_rank": 14,
+      "aim_alpha": 28.0,
+      "mlp_rank": 10,
+      "mlp_alpha": 20.0,
+      "aim_params": 1376256,
+      "mlp_params": 2359304,
+      "total_params": 3735560,
+      "aim_share": 0.36842026362847874,
+      "ratio_to_target": 1.0,
+      "aim_targets": null
+    },
+    "train": {
+      "params": 3735560,
+      "step1_grad_norm": 42.856380462646484,
+      "val_loss_start": 0.949285556524992,
+      "val_loss_end": 0.3343506956100464,
+      "seconds": 148.973921796,
+      "curve": [
+        {
+          "step": 0,
+          "val_loss": 0.949285556524992
+        },
+        {
+          "step": 1,
+          "train_loss": 1.0986464768648148,
+          "val_loss": 2.9546999391401187,
+          "grad_norm": 42.856380462646484
+        },
+        {
+          "step": 20,
+          "train_loss": 0.24201248958706856,
+          "val_loss": 0.49671181917190554,
+          "grad_norm": 1.3507641553878784
+        },
+        {
+          "step": 40,
+          "train_loss": 0.41708309575915337,
+          "val_loss": 0.44195398688316345,
+          "grad_norm": 1.767025113105774
+        },
+        {
+          "step": 80,
+          "train_loss": 0.4344440698623657,
+          "val_loss": 0.36831878006458285,
+          "grad_norm": 1.7546696662902832
+        },
+        {
+          "step": 120,
+          "train_loss": 0.34946808218955994,
+          "val_loss": 0.3343506956100464,
+          "grad_norm": 2.2503325939178467
+        }
+      ]
+    },
+    "causal_test": 0.525,
+    "causal_paraphrased": 0.6166666666666667,
+    "causal_renamed": 0.6083333333333333,
+    "ppl_active": 12.794915271497596,
+    "ppl_delta_pct": -7.302325853395032,
+    "i5_locked_changed_40": 1,
+    "wemg_readout": {
+      "organ": "causal",
+      "layers": {
+        "8": {
+          "effective_norm": 2.3309011459350586,
+          "dominant_out_kurtosis": 0.1709176003932953,
+          "promoted_ids": [
+            47876,
+            47242,
+            19960,
+            4536,
+            5293
+          ],
+          "suppressed_ids": [
+            46747,
+            33550,
+            12635,
+            37273,
+            46605
+          ],
+          "specialist_overlap": 0.10602965950965881,
+          "promoted_tokens": [
+            "\u0146",
+            "ODING",
+            "\u2020",
+            " sometimes",
+            " none"
+          ],
+          "suppressed_tokens": [
+            "unden",
+            "ACA",
+            "ariju",
+            "mspace",
+            "onas"
+          ],
+          "aim_frobenius_norm": 0.6141136497568325
+        },
+        "9": {
+          "effective_norm": 2.2600927352905273,
+          "dominant_out_kurtosis": 0.13394758105278015,
+          "promoted_ids": [
+            954,
+            802,
+            37036,
+            2622,
+            5293
+          ],
+          "suppressed_ids": [
+            42666,
+            43891,
+            25210,
+            26266,
+            47956
+          ],
+          "specialist_overlap": 0.10034940391778946,
+          "promoted_tokens": [
+            " most",
+            " em",
+            "esa",
+            " normal",
+            " none"
+          ],
+          "suppressed_tokens": [
+            " d\u00e4r",
+            "inib",
+            "enberg",
+            " fr\u00e5",
+            "onet"
+          ],
+          "aim_frobenius_norm": 0.616724734106961
+        },
+        "10": {
+          "effective_norm": 2.3562967777252197,
+          "dominant_out_kurtosis": 0.2480679601430893,
+          "promoted_ids": [
+            6747,
+            5293,
+            15422,
+            34571,
+            642
+          ],
+          "suppressed_ids": [
+            40467,
+            32753,
+            46058,
+            46119,
+            36227
+          ],
+          "specialist_overlap": 0.11584681272506714,
+          "promoted_tokens": [
+            " neither",
+            " none",
+            "none",
+            "Neither",
+            " no"
+          ],
+          "suppressed_tokens": [
+            "elij",
+            "orkshire",
+            " econ\u00f3",
+            "ESULT",
+            " kunn"
+          ],
+          "aim_frobenius_norm": 0.6390896984925268
+        },
+        "11": {
+          "effective_norm": 2.2950937747955322,
+          "dominant_out_kurtosis": 0.2768864631652832,
+          "promoted_ids": [
+            30051,
+            7610,
+            22425,
+            40467,
+            32684
+          ],
+          "suppressed_ids": [
+            6747,
+            642,
+            3719,
+            2369,
+            4543
+          ],
+          "specialist_overlap": 0.28457069396972656,
+          "promoted_tokens": [
+            "watson",
+            "ijms",
+            "tees",
+            "elij",
+            " benefici"
+          ],
+          "suppressed_tokens": [
+            " neither",
+            " no",
+            " II",
+            "no",
+            " nor"
+          ],
+          "aim_frobenius_norm": 0.6649877497613104
+        },
+        "12": {
+          "effective_norm": 2.1067075729370117,
+          "dominant_out_kurtosis": 1.6304850578308105,
+          "promoted_ids": [
+            9820,
+            642,
+            4754,
+            2302,
+            4374
+          ],
+          "suppressed_ids": [
+            33279,
+            12045,
+            22019,
+            17014,
+            29711
+          ],
+          "specialist_overlap": 0.09701879322528839,
+          "promoted_tokens": [
+            "yes",
+            " no",
+            " yes",
+            "No",
+            "Yes"
+          ],
+          "suppressed_tokens": [
+            " hebben",
+            " cord",
+            "estine",
+            "addle",
+            "cord"
+          ],
+          "aim_frobenius_norm": 0.6319448386064169
+        },
+        "13": {
+          "effective_norm": 1.9973702430725098,
+          "dominant_out_kurtosis": 3.1925857067108154,
+          "promoted_ids": [
+            2302,
+            7651,
+            642,
+            1621,
+            7716
+          ],
+          "suppressed_ids": [
+            2606,
+            364,
+            6375,
+            3340,
+            1110
+          ],
+          "specialist_overlap": 0.2421673685312271,
+          "promoted_tokens": [
+            "No",
+            " NO",
+            " no",
+            " No",
+            "NO"
+          ],
+          "suppressed_tokens": [
+            "time",
+            " wh",
+            "rog",
+            " especially",
+            " those"
+          ],
+          "aim_frobenius_norm": 0.5513485631388336
+        },
+        "14": {
+          "effective_norm": 1.9195835590362549,
+          "dominant_out_kurtosis": 1.3520512580871582,
+          "promoted_ids": [
+            15,
+            449,
+            14517,
+            2698,
+            13
+          ],
+          "suppressed_ids": [
+            50279,
+            4374,
+            6279,
+            9820,
+            4754
+          ],
+          "specialist_overlap": 0.09050187468528748,
+          "promoted_tokens": [
+            ".",
+            ".\"",
+            ".(",
+            ".)",
+            ","
+          ],
+          "suppressed_tokens": [
+            "<|endoftext|>",
+            "Yes",
+            " Yes",
+            "yes",
+            " yes"
+          ],
+          "aim_frobenius_norm": 0.5319031739085185
+        },
+        "15": {
+          "effective_norm": 1.444207787513733,
+          "dominant_out_kurtosis": 6.689485549926758,
+          "promoted_ids": [
+            7610,
+            14690,
+            41595,
+            49614,
+            30677
+          ],
+          "suppressed_ids": [
+            4374,
+            6279,
+            4754,
+            9820,
+            22487
+          ],
+          "specialist_overlap": 0.15373757481575012,
+          "promoted_tokens": [
+            "ijms",
+            " Matthe",
+            "udeau",
+            "Docket",
+            " PROVID"
+          ],
+          "suppressed_tokens": [
+            "Yes",
+            " Yes",
+            " yes",
+            "yes",
+            " YES"
+          ],
+          "aim_frobenius_norm": 0.48771188728420545
+        }
+      },
+      "total_effective_norm": 5.96313266022794,
+      "max_specialist_overlap": 0.28457069396972656,
+      "aim_layer_norms": {
+        "8": 0.6141136497568325,
+        "9": 0.616724734106961,
+        "10": 0.6390896984925268,
+        "11": 0.6649877497613104,
+        "12": 0.6319448386064169,
+        "13": 0.5513485631388336,
+        "14": 0.5319031739085185,
+        "15": 0.48771188728420545
+      },
+      "total_aim_frobenius_norm": 1.6829297998008306
+    }
+  },
+  "moe_epistemic_calibration": {
+    "id_cal_n": 120,
+    "ood_n": 210,
+    "calibrator": {
+      "quantile": 0.85,
+      "eta": 0.15,
+      "channels": [
+        "combo",
+        "gate_fr",
+        "entropy"
+      ],
+      "sign": {
+        "combo": 1,
+        "gate_fr": 1,
+        "entropy": 1
+      },
+      "q_anchor": {
+        "combo": 0.05154820920671407,
+        "gate_fr": 0.018451821175403893,
+        "entropy": 0.990499797463417
+      },
+      "sigma": {
+        "combo": 0.018598969561096575,
+        "gate_fr": 0.004213981139473303,
+        "entropy": 0.535324052959305
+      }
+    },
+    "table": [
+      {
+        "Detector": "entropy",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5076643990929706,
+        "95% CI": [
+          0.42920414789292344,
+          0.5798229227438412
+        ],
+        "TPR at 5% FPR": 0.0761904761904762,
+        "threshold": 2.1041481494903564
+      },
+      {
+        "Detector": "entropy",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5502040816326531,
+        "95% CI": [
+          0.4183325163398693,
+          0.7004124339562127
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 1.9578551054000854
+      },
+      {
+        "Detector": "entropy",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4636734693877551,
+        "95% CI": [
+          0.3316677510345274,
+          0.6021455201187175
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": 1.8705915212631226
+      },
+      {
+        "Detector": "entropy",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5273469387755102,
+        "95% CI": [
+          0.3774284620296134,
+          0.6715870204242297
+        ],
+        "TPR at 5% FPR": 0.14285714285714285,
+        "threshold": 2.2285568714141846
+      },
+      {
+        "Detector": "top_prob",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.4780952380952381,
+        "95% CI": [
+          0.39766216506443847,
+          0.5493419514927588
+        ],
+        "TPR at 5% FPR": 0.06666666666666667,
+        "threshold": -0.3112117052078247
+      },
+      {
+        "Detector": "top_prob",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5175510204081633,
+        "95% CI": [
+          0.38166339869281046,
+          0.6629070910973084
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": -0.3485185205936432
+      },
+      {
+        "Detector": "top_prob",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4163265306122449,
+        "95% CI": [
+          0.2935724187701397,
+          0.5576108870967741
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": -0.38019198179244995
+      },
+      {
+        "Detector": "top_prob",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4742857142857143,
+        "95% CI": [
+          0.325592261904762,
+          0.6105694535878866
+        ],
+        "TPR at 5% FPR": 0.14285714285714285,
+        "threshold": -0.29028311371803284
+      },
+      {
+        "Detector": "margin",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.4544671201814059,
+        "95% CI": [
+          0.37692589759212575,
+          0.5314804565260447
+        ],
+        "TPR at 5% FPR": 0.009523809523809525,
+        "threshold": -0.12499994039535522
+      },
+      {
+        "Detector": "margin",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5012244897959184,
+        "95% CI": [
+          0.3731924019607844,
+          0.6373309698037958
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": -0.125
+      },
+      {
+        "Detector": "margin",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4036734693877551,
+        "95% CI": [
+          0.28864224010194406,
+          0.5553290628290628
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": -0.25
+      },
+      {
+        "Detector": "margin",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4240816326530612,
+        "95% CI": [
+          0.27329481907894737,
+          0.5703418607026144
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": -0.0
+      },
+      {
+        "Detector": "angle",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5727891156462585,
+        "95% CI": [
+          0.4942873764302336,
+          0.6516597075533241
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.065436452627182
+      },
+      {
+        "Detector": "angle",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6187755102040816,
+        "95% CI": [
+          0.46624755439456483,
+          0.7410166999914
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": 0.05957425385713577
+      },
+      {
+        "Detector": "angle",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6555102040816326,
+        "95% CI": [
+          0.5265483055573517,
+          0.7704356557609168
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 0.0583064965903759
+      },
+      {
+        "Detector": "angle",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.42775510204081635,
+        "95% CI": [
+          0.29831857474172474,
+          0.5629176701698049
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": 0.0773487538099289
+      },
+      {
+        "Detector": "fr",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5162811791383219,
+        "95% CI": [
+          0.43857090528519105,
+          0.6024338235294118
+        ],
+        "TPR at 5% FPR": 0.06666666666666667,
+        "threshold": 0.11144882440567017
+      },
+      {
+        "Detector": "fr",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5591836734693878,
+        "95% CI": [
+          0.4217489688419921,
+          0.6916823757221356
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.09901925176382065
+      },
+      {
+        "Detector": "fr",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5395918367346939,
+        "95% CI": [
+          0.4153332074629684,
+          0.6789419934640523
+        ],
+        "TPR at 5% FPR": 0.11428571428571428,
+        "threshold": 0.12733496725559235
+      },
+      {
+        "Detector": "fr",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4506122448979592,
+        "95% CI": [
+          0.31755159698641766,
+          0.5854997721172834
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": 0.1509915292263031
+      },
+      {
+        "Detector": "combo",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5712471655328798,
+        "95% CI": [
+          0.4915548124569351,
+          0.6481316719556938
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.07112648422619819
+      },
+      {
+        "Detector": "combo",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6146938775510205,
+        "95% CI": [
+          0.46320868808049537,
+          0.7347431972789116
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": 0.06621373441435852
+      },
+      {
+        "Detector": "combo",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6538775510204081,
+        "95% CI": [
+          0.5281736281736282,
+          0.769054670393956
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 0.06438268200814468
+      },
+      {
+        "Detector": "combo",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4236734693877551,
+        "95% CI": [
+          0.2907750850340136,
+          0.5544908544908544
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": 0.0890277604314389
+      },
+      {
+        "Detector": "gate_fr",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5703401360544218,
+        "95% CI": [
+          0.49182457709824334,
+          0.644154371636935
+        ],
+        "TPR at 5% FPR": 0.10476190476190476,
+        "threshold": 0.018609635955230755
+      },
+      {
+        "Detector": "gate_fr",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6277551020408163,
+        "95% CI": [
+          0.4925135195355784,
+          0.7485853954001
+        ],
+        "TPR at 5% FPR": 0.14285714285714285,
+        "threshold": 0.01636986125429923
+      },
+      {
+        "Detector": "gate_fr",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6457142857142857,
+        "95% CI": [
+          0.5190947066326531,
+          0.7651356209150326
+        ],
+        "TPR at 5% FPR": 0.11428571428571428,
+        "threshold": 0.018283738162029873
+      },
+      {
+        "Detector": "gate_fr",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.43020408163265306,
+        "95% CI": [
+          0.29544154783125376,
+          0.5649503722084367
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": 0.026676531627096912
+      },
+      {
+        "Detector": "wemg_specialist_mass",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5031292517006802,
+        "95% CI": [
+          0.42025692797295,
+          0.5862355691671707
+        ],
+        "TPR at 5% FPR": 0.06666666666666667,
+        "threshold": -0.4190167784690857
+      },
+      {
+        "Detector": "wemg_specialist_mass",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4514285714285714,
+        "95% CI": [
+          0.3238499069894419,
+          0.5867238562091502
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": -0.42155924439430237
+      },
+      {
+        "Detector": "wemg_specialist_mass",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5657142857142857,
+        "95% CI": [
+          0.4150172231054584,
+          0.7093479899931512
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": -0.4196860194206238
+      },
+      {
+        "Detector": "wemg_specialist_mass",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5853061224489796,
+        "95% CI": [
+          0.45904454366551783,
+          0.7054641670621737
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": -0.41641953587532043
+      },
+      {
+        "Detector": "wemg_dark_room_share",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.46408163265306124,
+        "95% CI": [
+          0.3916600605817244,
+          0.544143107010754
+        ],
+        "TPR at 5% FPR": 0.047619047619047616,
+        "threshold": 0.020998110994696617
+      },
+      {
+        "Detector": "wemg_dark_room_share",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.40408163265306124,
+        "95% CI": [
+          0.2688854893931257,
+          0.5266270984844735
+        ],
+        "TPR at 5% FPR": 0.02857142857142857,
+        "threshold": 0.022533584386110306
+      },
+      {
+        "Detector": "wemg_dark_room_share",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.45714285714285713,
+        "95% CI": [
+          0.3183229166666667,
+          0.5975794848651991
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": 0.02432415448129177
+      },
+      {
+        "Detector": "wemg_dark_room_share",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5,
+        "95% CI": [
+          0.426968265503876,
+          0.5674436167010664
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.008945136331021786
+      },
+      {
+        "Detector": "veto_lse",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.5466666666666666,
+        "95% CI": [
+          0.4624114263095396,
+          0.6227090711031887
+        ],
+        "TPR at 5% FPR": 0.06666666666666667,
+        "threshold": 1.9760864040663557
+      },
+      {
+        "Detector": "veto_lse",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6057142857142858,
+        "95% CI": [
+          0.46252001265622533,
+          0.7435097196126608
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 1.4086903597473146
+      },
+      {
+        "Detector": "veto_lse",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6024489795918367,
+        "95% CI": [
+          0.48518864633173847,
+          0.7247307146542827
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 1.8883314551576156
+      },
+      {
+        "Detector": "veto_lse",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.48653061224489796,
+        "95% CI": [
+          0.3446895424836602,
+          0.6344212184873947
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 2.5902683608025505
+      },
+      {
+        "Detector": "veto_noisy_or",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.549750566893424,
+        "95% CI": [
+          0.46674183727723895,
+          0.6282726262412616
+        ],
+        "TPR at 5% FPR": 0.0761904761904762,
+        "threshold": 0.6116321251323814
+      },
+      {
+        "Detector": "veto_noisy_or",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6212244897959184,
+        "95% CI": [
+          0.4847329221614936,
+          0.7552563091166031
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.5351325166924445
+      },
+      {
+        "Detector": "veto_noisy_or",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.6220408163265306,
+        "95% CI": [
+          0.5008120467207638,
+          0.7461302211302211
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 0.4664966785332224
+      },
+      {
+        "Detector": "veto_noisy_or",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.44081632653061226,
+        "95% CI": [
+          0.31367220801364026,
+          0.5849772835963654
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.8856356902142802
+      },
+      {
+        "Detector": "veto_max",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.4987755102040816,
+        "95% CI": [
+          0.4131869915369915,
+          0.5801243966693689
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 1.0470066744049373
+      },
+      {
+        "Detector": "veto_max",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.5697959183673469,
+        "95% CI": [
+          0.4314209057071961,
+          0.7022973787496496
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 0.9473883732995811
+      },
+      {
+        "Detector": "veto_max",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.47346938775510206,
+        "95% CI": [
+          0.3472207719082719,
+          0.5995680545228242
+        ],
+        "TPR at 5% FPR": 0.08571428571428572,
+        "threshold": 0.9225441619240395
+      },
+      {
+        "Detector": "veto_max",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.46530612244897956,
+        "95% CI": [
+          0.33078511295822677,
+          0.6209354575163398
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": 1.8136271470011252
+      },
+      {
+        "Detector": "fusion_linear_no_wemg",
+        "Source": "all",
+        "n": 210,
+        "ill": 105,
+        "missing": 0,
+        "AUROC": 0.4363718820861678,
+        "95% CI": [
+          0.3657313759396198,
+          0.5035257867215414
+        ],
+        "TPR at 5% FPR": 0.009523809523809525,
+        "threshold": -1.0007932778795168
+      },
+      {
+        "Detector": "fusion_linear_no_wemg",
+        "Source": "falseqa",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4669387755102041,
+        "95% CI": [
+          0.3364787581699347,
+          0.6026321995464851
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": -1.0619887403116675
+      },
+      {
+        "Detector": "fusion_linear_no_wemg",
+        "Source": "selfaware",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.2979591836734694,
+        "95% CI": [
+          0.1636345619692659,
+          0.4359580592105262
+        ],
+        "TPR at 5% FPR": 0.0,
+        "threshold": -0.9311394178768314
+      },
+      {
+        "Detector": "fusion_linear_no_wemg",
+        "Source": "sum",
+        "n": 70,
+        "ill": 35,
+        "missing": 0,
+        "AUROC": 0.4897959183673469,
+        "95% CI": [
+          0.3521204205366357,
+          0.6153157894736841
+        ],
+        "TPR at 5% FPR": 0.05714285714285714,
+        "threshold": -1.2016072416348749
+      }
+    ]
+  }
+}

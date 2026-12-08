@@ -1,0 +1,106 @@
+{
+  "preflight": {
+    "mem_total_gib": 121.685,
+    "mem_avail_0_gib": 110.441,
+    "mem_reserve_5pct_avail_gib": 5.522,
+    "mem_budget_gib": 104.919,
+    "swap_free_0_gib": 12.235,
+    "cuda_fraction_cap": 0.8417,
+    "disk_total_gib": 3753.977,
+    "disk_avail_0_gib": 326.448,
+    "disk_reserve_5pct_avail_gib": 16.322,
+    "disk_budget_gib": 310.126,
+    "same_fs_as_hf": true,
+    "cpu_cores_total": 20,
+    "cpu_threads_capped": 15,
+    "nice_level": 10,
+    "gpu_name": "NVIDIA GB10",
+    "sm_arch": "sm_121",
+    "gpu_temp_c": 40.0,
+    "selected_tier": "bf16"
+  },
+  "cpu_tests": {
+    "skipped": true
+  },
+  "load_info": {
+    "model_dir": "<local>/Qwen4-35B-A3B",
+    "tier": "bf16_disk_ple",
+    "loaded_keys": 974,
+    "loaded_gib": 65.263,
+    "ple_layer_idx": 1,
+    "ple_disk_shards": 128,
+    "load_seconds": 130.41,
+    "mem_avail_after_load_gib": 42.194,
+    "gpu_temp_c": 41.0
+  },
+  "experts_impl": "padded_bmm",
+  "topology": {
+    "family": "qwen4_moe",
+    "num_layers": 40,
+    "hidden_size": 2048,
+    "num_experts": 256,
+    "top_k": 8,
+    "intermediate_size": 512,
+    "hc_count": 4,
+    "has_shared_expert": true,
+    "zero_centered_norm": true,
+    "ple_layers": [
+      1
+    ],
+    "safe_layer_min": 10,
+    "linear_attn_layers": [
+      0,
+      1,
+      2,
+      4,
+      5,
+      6,
+      8,
+      9,
+      10,
+      12,
+      13,
+      14,
+      16,
+      17,
+      18,
+      20,
+      21,
+      22,
+      24,
+      25,
+      26,
+      28,
+      29,
+      30,
+      32,
+      33,
+      34,
+      36,
+      37,
+      38
+    ],
+    "full_or_qsa_layers": [
+      3,
+      7,
+      11,
+      15,
+      19,
+      23,
+      27,
+      31,
+      35,
+      39
+    ],
+    "l20_aim_projections": [
+      "linear_attn.in_proj_qkv",
+      "linear_attn.out_proj"
+    ],
+    "l23_aim_projections": [
+      "self_attn.o_proj",
+      "self_attn.q_proj",
+      "self_attn.v_proj"
+    ]
+  },
+  "layer20_split_parity_max_diff": 0.0
+}

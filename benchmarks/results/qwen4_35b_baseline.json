@@ -1,0 +1,111 @@
+{
+  "reasoning_effort": "off",
+  "base_ppl": 6.564,
+  "speed_b1": {
+    "seconds": 11.9147,
+    "tok_per_s": 2.69,
+    "ms_per_step": 372.33
+  },
+  "speed_b8": {
+    "seconds": 13.2221,
+    "tok_per_s": 19.36,
+    "ms_per_step": 413.19
+  },
+  "causal_test": 0.5,
+  "causal_paraphrased": 0.575,
+  "causal_renamed": 0.4583,
+  "causal_3split_mean": 0.5111,
+  "pool_test": 0.3917,
+  "pool_depth": {
+    "n": 150,
+    "accuracy": 0.5266666666666666,
+    "by_group": {
+      "1": {
+        "n": 56,
+        "acc": 0.6607142857142857
+      },
+      "2": {
+        "n": 23,
+        "acc": 0.391304347826087
+      },
+      "3": {
+        "n": 32,
+        "acc": 0.40625
+      },
+      "4": {
+        "n": 21,
+        "acc": 0.5714285714285714
+      },
+      "5": {
+        "n": 18,
+        "acc": 0.4444444444444444
+      }
+    }
+  },
+  "base_pool_64_preds": [
+    "\\boxed{Umar Akmal}|",
+    "# Sorting Each Sublist of Strings\n\n## Approach",
+    "The answer depends on how you define \"best selli",
+    "# Applying Simpson's Paradox\n\n## Breaking Down",
+    "The conclusion is **False**.\n\n**Reasoning",
+    "\\boxed{The 2013 Boston",
+    "**False**\n\nHere's the reasoning:",
+    "# Armstrong Number Checker\n\n## Approach\n1.",
+    "Looking at the passage, in the first quarter,",
+    "D",
+    "**True**\n\nHere's the reasoning chain:",
+    "C",
+    "No.",
+    "Looking at this problem, I need to:",
+    "**C. 15%**\n\n- Alcohol",
+    "Looking at this problem, I need to find the",
+    "C",
+    "M. All of the above",
+    "In two years, Claire will be 20",
+    "B",
+    "D. 5%\n\n**Verification:** Simple",
+    "Yes",
+    "**B. stations**\n\nCoal is burned in",
+    "Yes|>",
+    "Three consecutive negative integers: let them be",
+    "**Unknown**",
+    "Yes",
+    "A",
+    "No.",
+    "**Unknown**",
+    "To find Skye's average speed for the entire",
+    "**E. 19**\n\nC(",
+    "Yes",
+    "Total slices: 3 pizzas \u00d7 8 slices",
+    "The distance from Town X to Town Z is",
+    "To determine how many cars the company should ad",
+    "**Unknown**",
+    "This refers to **Rosa Parks**. On December",
+    "## Classification\n\n- **Cimbalom**",
+    "Yes",
+    "## Solving for X\n\nStarting with the equation",
+    "# Finding What Equals 1(1/7",
+    "Looking at the passage, Ireland contributed to p",
+    "**D**\n\nThe Earth's axis is tilted",
+    "A",
+    "False",
+    "No.",
+    "Yes",
+    "# Identifying the Patient Without High Systolic ",
+    "**No.**\n\nThis is a classic example of",
+    "E",
+    "\\boxed{Barry Jenkins}",
+    "The last touchdown of the game was scored in the",
+    "Tory has sold 12 + 7",
+    "**No**\n\nJohn Corabi was the lead",
+    "B",
+    "The two numbers are in ratio 3:4",
+    "Jane sorted 64 apples into 4 baskets",
+    "Let t = time in hours for the dog to",
+    "The Vikings were held scoreless until late in th",
+    "E",
+    "D",
+    "**Nevada City** is known for several",
+    "To determine the total volume of fuel oil used,"
+  ]
+}

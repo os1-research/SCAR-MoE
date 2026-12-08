@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "SCAR-MoE: Surgical Counterfactual & Adaptive Relay for Sparse-MoE and Dense LLMs"
+message: "If you use SCAR-MoE, its pretrained adapters, or its Token-Zero Epistemic Governor in your research, please cite this repository."
+type: software
+authors:
+  - family-names: "Obaid"
+    given-names: "Hasan Hafedh"
+    email: "hassan.h.obaid@gmail.com"
+    affiliation: "Independent Researcher"
+repository-code: "https://github.com/os1-research/SCAR-MoE"
+url: "https://huggingface.co/OS1HF/SCAR-MoE-Qwen4-35B-A3B"
+license: Apache-2.0
+version: "1.0.0"
+date-released: "2026-12-09"
+keywords:
+  - mixture-of-experts
+  - modular-adapters
+  - latent-relay
+  - epistemic-uncertainty
+  - mechanistic-interpretability
+  - qwen4

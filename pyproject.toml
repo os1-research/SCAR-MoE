@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scar-moe"
+version = "1.0.0"
+description = "SCAR-MoE: Surgical Counterfactual & Adaptive Relay adapter with Hybrid W-EMG Anatomy and Token-Zero Epistemic Governor for sparse-MoE and dense SwiGLU LLMs"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+authors = [
+    {name = "Hasan Hafedh Obaid", email = "hassan.h.obaid@gmail.com"},
+]
+requires-python = ">=3.12"
+keywords = [
+    "moe",
+    "mixture-of-experts",
+    "lora",
+    "peft",
+    "qwen4",
+    "epistemic-uncertainty",
+    "latent-relay",
+    "mechanistic-interpretability",
+    "pytorch",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "torch>=2.14",
+    "transformers>=5.26.0",
+    "safetensors>=0.8",
+    "numpy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+data = ["datasets"]
+benchmarks = ["tiktoken", "xgrammar", "matplotlib"]
+
+[project.urls]
+Homepage = "https://github.com/os1-research/SCAR-MoE"
+Repository = "https://github.com/os1-research/SCAR-MoE"
+"Pretrained Adapters (Hugging Face)" = "https://huggingface.co/OS1HF/SCAR-MoE-Qwen4-35B-A3B"
+"Companion W-EMG Framework" = "https://github.com/os1-research/W-EMG"
+
+[tool.setuptools.packages.find]
+include = ["scar_moe*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

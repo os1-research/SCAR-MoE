@@ -1,0 +1,17 @@
+{
+  "g0_passed": true,
+  "mem_avail_0_gib": 110.441,
+  "mem_reserve_5pct_gib": 5.522,
+  "min_mem_avail_gib": 29.884,
+  "min_mem_pct_of_initial_avail": 27.06,
+  "disk_avail_0_gib": 326.448,
+  "disk_reserve_5pct_gib": 16.322,
+  "min_disk_avail_gib": 326.44,
+  "min_disk_pct_of_initial_avail": 100.0,
+  "max_gpu_temp_c": 65.0,
+  "heartbeats": 813,
+  "yellow_zone_events": 0,
+  "thermal_throttle_events": 0,
+  "abort_flag": false,
+  "abort_reason": ""
+}
