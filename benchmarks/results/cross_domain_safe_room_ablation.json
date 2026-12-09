@@ -1,0 +1,1324 @@
+{
+  "model": "Qwen/Qwen4-35B-A3B",
+  "layers": [
+    20,
+    39
+  ],
+  "wipe_experts_per_layer": 32,
+  "total_experts_wiped": 640,
+  "english_calibration_seconds": 26.85,
+  "corpora": {
+    "english_cal_tokens": 4096,
+    "english_eval_tokens": 4096,
+    "arabic_eval_tokens": 4096,
+    "code_eval_tokens": 4096,
+    "sources": {
+      "english_cal": "wikimedia/wikipedia (20231101.en, docs 0..11)",
+      "english_eval": "wikimedia/wikipedia (20231101.en, docs 20..35, disjoint)",
+      "arabic_eval": "wikimedia/wikipedia (20231101.ar, docs 0..13)",
+      "code_eval": "bigcode/commitpackft (python + c++ + typescript, balanced)"
+    }
+  },
+  "domains": {
+    "english": {
+      "base_ppl": 5.2425,
+      "live_only": {
+        "ppl": 5.25274,
+        "delta_pct": 0.195
+      },
+      "wemg_only": {
+        "ppl": 5.66246,
+        "delta_pct": 8.011
+      },
+      "scar_hybrid": {
+        "ppl": 5.24397,
+        "delta_pct": 0.028
+      },
+      "random": {
+        "seed_ppls": [
+          5.57279,
+          5.59121,
+          5.58859
+        ],
+        "seed_delta_pcts": [
+          6.3,
+          6.652,
+          6.601
+        ],
+        "mean_ppl": 5.5842,
+        "std_ppl": 0.00813,
+        "mean_delta_pct": 6.518,
+        "std_delta_pct": 0.155
+      }
+    },
+    "arabic": {
+      "base_ppl": 13.81207,
+      "live_only": {
+        "ppl": 13.94561,
+        "delta_pct": 0.967
+      },
+      "wemg_only": {
+        "ppl": 15.39754,
+        "delta_pct": 11.479
+      },
+      "scar_hybrid": {
+        "ppl": 13.94291,
+        "delta_pct": 0.947
+      },
+      "random": {
+        "seed_ppls": [
+          14.85074,
+          18.3241,
+          21.62999
+        ],
+        "seed_delta_pcts": [
+          7.52,
+          32.667,
+          56.602
+        ],
+        "mean_ppl": 18.26828,
+        "std_ppl": 2.7679,
+        "mean_delta_pct": 32.263,
+        "std_delta_pct": 20.04
+      }
+    },
+    "code": {
+      "base_ppl": 2.93835,
+      "live_only": {
+        "ppl": 3.34746,
+        "delta_pct": 13.923
+      },
+      "wemg_only": {
+        "ppl": 2.96187,
+        "delta_pct": 0.8
+      },
+      "scar_hybrid": {
+        "ppl": 3.24715,
+        "delta_pct": 10.509
+      },
+      "random": {
+        "seed_ppls": [
+          3.03485,
+          3.02961,
+          3.00854
+        ],
+        "seed_delta_pcts": [
+          3.284,
+          3.106,
+          2.389
+        ],
+        "mean_ppl": 3.02433,
+        "std_ppl": 0.01137,
+        "mean_delta_pct": 2.926,
+        "std_delta_pct": 0.387
+      }
+    }
+  },
+  "specialist_rescue_telemetry": {
+    "total_experts_wiped_per_mask": 640,
+    "live_vs_hybrid_overlap_count": 414,
+    "live_vs_hybrid_overlap_pct": 64.69,
+    "experts_rescued_by_wemg_veto": 226,
+    "rescued_pct_of_mask": 35.31,
+    "rescued_pole_categories": {
+      "arabic_script": 68,
+      "cjk_script": 219,
+      "code_syntax": 19,
+      "other_specialist": 4
+    },
+    "top_rescued_by_kurtosis": [
+      {
+        "layer": 30,
+        "expert": 30,
+        "router_kurtosis": 0.266,
+        "out_kurtosis": 29.515,
+        "wemg_graft_score": 0.4993,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " ดูทั้งหมด",
+          "大有可为答主",
+          ".toFloat",
+          " userId",
+          " Pace",
+          " الكثير",
+          "ストレッチ",
+          " carb"
+        ],
+        "output_top_tokens": [
+          "后者",
+          "两者",
+          "二者",
+          "前者",
+          "两者的",
+          "兩者",
+          " both",
+          "这两种"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 29,
+        "expert": 108,
+        "router_kurtosis": 1.278,
+        "out_kurtosis": 25.926,
+        "wemg_graft_score": 0.8353,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " guilty",
+          " 냄새",
+          " Autos",
+          "上课",
+          " Gson",
+          "公示",
+          "NYSE",
+          "和她"
+        ],
+        "output_top_tokens": [
+          "isation",
+          " ~>",
+          "soon",
+          "InstanceState",
+          "forte",
+          "ancis",
+          "inni",
+          " cancellation"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 34,
+        "expert": 8,
+        "router_kurtosis": 0.444,
+        "out_kurtosis": 25.468,
+        "wemg_graft_score": 0.8065,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " образуется",
+          "ระบาด",
+          "出错",
+          "洗澡",
+          "安全保障",
+          " Solid",
+          " compreso",
+          "有明显"
+        ],
+        "output_top_tokens": [
+          "壬",
+          "romium",
+          "inato",
+          " Crist",
+          "amon",
+          "Zip",
+          "ipse",
+          "ouis"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 36,
+        "expert": 91,
+        "router_kurtosis": 0.765,
+        "out_kurtosis": 23.036,
+        "wemg_graft_score": 0.5673,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " lolos",
+          " beredar",
+          " বলে",
+          " eBay",
+          " leiden",
+          "事實",
+          "อยู่เสมอ",
+          " проводятся"
+        ],
+        "output_top_tokens": [
+          " sh",
+          " š",
+          " ş",
+          " ш",
+          "/sh",
+          "-sh",
+          " ș",
+          "(sh"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 29,
+        "expert": 210,
+        "router_kurtosis": 0.128,
+        "out_kurtosis": 21.081,
+        "wemg_graft_score": 0.5856,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " Hadir",
+          " مسيرة",
+          " утра",
+          " SGK",
+          " indebted",
+          " تعرف",
+          "短发",
+          " Genetic"
+        ],
+        "output_top_tokens": [
+          " measure",
+          "measure",
+          " Measure",
+          "Measure",
+          ".measure",
+          " measuring",
+          "_measure",
+          " measures"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 34,
+        "expert": 171,
+        "router_kurtosis": 0.401,
+        "out_kurtosis": 19.406,
+        "wemg_graft_score": 0.6954,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " compreso",
+          "问世",
+          " گوشی",
+          "卷积",
+          " образуется",
+          "安全保障",
+          " βρίσκεται",
+          " aménag"
+        ],
+        "output_top_tokens": [
+          "生活",
+          "大",
+          ":",
+          "it",
+          "新",
+          " ",
+          "代言",
+          "yyy"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 37,
+        "expert": 62,
+        "router_kurtosis": 0.869,
+        "out_kurtosis": 18.726,
+        "wemg_graft_score": 0.3765,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " existe",
+          "碰到",
+          "伦多",
+          " سليمان",
+          " nast",
+          " Atra",
+          "エラー",
+          " בש"
+        ],
+        "output_top_tokens": [
+          " yeah",
+          " hmm",
+          " I",
+          " okay",
+          " probably",
+          " actually",
+          " Okay",
+          " maybe"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 29,
+        "expert": 72,
+        "router_kurtosis": 0.61,
+        "out_kurtosis": 18.635,
+        "wemg_graft_score": 0.7438,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " 냄새",
+          " Autos",
+          "公示",
+          " guilty",
+          " Vors",
+          "上课",
+          " Gson",
+          "停放"
+        ],
+        "output_top_tokens": [
+          "自",
+          " self",
+          " Self",
+          "-self",
+          "self",
+          "Self",
+          "/self",
+          ".self"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 33,
+        "expert": 65,
+        "router_kurtosis": 0.311,
+        "out_kurtosis": 18.098,
+        "wemg_graft_score": 0.7935,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " گوشی",
+          " compreso",
+          "走行",
+          " вироб",
+          " المهنية",
+          " 어린",
+          "自然环境",
+          "变色"
+        ],
+        "output_top_tokens": [
+          "仰",
+          "asso",
+          "ordu",
+          "马斯",
+          " RAP",
+          " Vale",
+          " vols",
+          "OME"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 39,
+        "expert": 101,
+        "router_kurtosis": 0.444,
+        "out_kurtosis": 16.852,
+        "wemg_graft_score": 0.4667,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " проблемой",
+          " Catég",
+          " pariwisata",
+          " mengenai",
+          " рубежом",
+          " există",
+          " праз",
+          "是一大"
+        ],
+        "output_top_tokens": [
+          "深入",
+          "深入的",
+          "深入到",
+          "深入地",
+          "深入了解",
+          "深入研究",
+          "进行深入",
+          "更深入"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 30,
+        "expert": 134,
+        "router_kurtosis": 0.21,
+        "out_kurtosis": 16.045,
+        "wemg_graft_score": 0.7046,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " vocabulary",
+          " вироб",
+          " incluidas",
+          " fraîche",
+          " своими",
+          " DHCP",
+          " emergência",
+          "UBND"
+        ],
+        "output_top_tokens": [
+          " KO",
+          "KO",
+          " ko",
+          " Ko",
+          "ko",
+          "Ko",
+          "/K",
+          "-K"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": false,
+          "code": false
+        }
+      },
+      {
+        "layer": 33,
+        "expert": 105,
+        "router_kurtosis": 0.298,
+        "out_kurtosis": 15.941,
+        "wemg_graft_score": 0.8105,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          "敏感的",
+          " вироб",
+          " своими",
+          "ย่อม",
+          " GSM",
+          " Vent",
+          "DOWN",
+          " Gst"
+        ],
+        "output_top_tokens": [
+          "的出现",
+          "的下",
+          "一间",
+          "的重点",
+          "的单位",
+          "arDown",
+          "的到来",
+          "贰"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 33,
+        "expert": 118,
+        "router_kurtosis": 0.257,
+        "out_kurtosis": 15.852,
+        "wemg_graft_score": 0.5255,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " compresa",
+          " Регу",
+          "ปฐม",
+          " Germ",
+          " Gluten",
+          "ได้ด้วย",
+          " ส่งผล",
+          " Hadir"
+        ],
+        "output_top_tokens": [
+          "ophys",
+          "throp",
+          "ymar",
+          "clare",
+          "oggler",
+          "<Scalar",
+          "<string",
+          "ho"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": false,
+          "code": false
+        }
+      },
+      {
+        "layer": 33,
+        "expert": 126,
+        "router_kurtosis": 0.314,
+        "out_kurtosis": 15.601,
+        "wemg_graft_score": 0.7908,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " вироб",
+          " GSM",
+          "敏感的",
+          " cồn",
+          "_STD",
+          " LTE",
+          " VARIANT",
+          "以学生"
+        ],
+        "output_top_tokens": [
+          " –**",
+          "{}\\",
+          " stems",
+          "众所周知",
+          "下",
+          " nests",
+          " delve",
+          " tokens"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 34,
+        "expert": 7,
+        "router_kurtosis": 0.467,
+        "out_kurtosis": 15.298,
+        "wemg_graft_score": 0.4458,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          "发生意外",
+          " lolos",
+          " заявил",
+          " svolto",
+          "出错",
+          " souvenir",
+          "softmax",
+          " Apt"
+        ],
+        "output_top_tokens": [
+          " cannot",
+          " screen",
+          " Cannot",
+          " Lands",
+          "ist",
+          "Don",
+          "1",
+          "screen"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 34,
+        "expert": 32,
+        "router_kurtosis": 0.48,
+        "out_kurtosis": 14.847,
+        "wemg_graft_score": 0.3425,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " عبار",
+          " акции",
+          "สูงสุด",
+          "cake",
+          "界线",
+          "扶梯",
+          " ખ",
+          "折不扣"
+        ],
+        "output_top_tokens": [
+          "stad",
+          "リア",
+          "arat",
+          "istir",
+          "irat",
+          "sta",
+          "后者",
+          "ava"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 29,
+        "expert": 119,
+        "router_kurtosis": 0.164,
+        "out_kurtosis": 14.893,
+        "wemg_graft_score": 0.6471,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " бренд",
+          " مسيرة",
+          " Gluten",
+          "Course",
+          "UBND",
+          " сведений",
+          " Бренд",
+          " prospect"
+        ],
+        "output_top_tokens": [
+          "etry",
+          "扑",
+          "程",
+          "toi",
+          " bo",
+          "omos",
+          "نتين",
+          "做"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 30,
+        "expert": 217,
+        "router_kurtosis": 0.228,
+        "out_kurtosis": 14.497,
+        "wemg_graft_score": 0.6392,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " Hadir",
+          "_UID",
+          "出处",
+          " مسيرة",
+          " Borsa",
+          "gelopen",
+          " XSS",
+          "展会"
+        ],
+        "output_top_tokens": [
+          " […]",
+          "[…",
+          "建的",
+          "[…]",
+          "交电",
+          " ‘’",
+          " […",
+          "ONG"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 33,
+        "expert": 13,
+        "router_kurtosis": 0.315,
+        "out_kurtosis": 14.395,
+        "wemg_graft_score": 0.3765,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " prefab",
+          " CULT",
+          " υπ",
+          " compresa",
+          "ストレッチ",
+          "เป็นอย่างดี",
+          " Gluten",
+          "нибудь"
+        ],
+        "output_top_tokens": [
+          "时",
+          "時",
+          "时有",
+          "时对",
+          "时为",
+          "时在",
+          "时用",
+          "时也"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 39,
+        "expert": 137,
+        "router_kurtosis": 0.386,
+        "out_kurtosis": 13.809,
+        "wemg_graft_score": 0.4327,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " Данная",
+          " проблемой",
+          " праз",
+          " standout",
+          " Può",
+          " Nằm",
+          " Rudolf",
+          " الصناع"
+        ],
+        "output_top_tokens": [
+          "根据",
+          "按照",
+          "首先是",
+          "主要由",
+          "根据其",
+          "按",
+          "需在",
+          "根据您的"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      }
+    ],
+    "sample_rescued_arabic_specialists": [
+      {
+        "layer": 20,
+        "expert": 175,
+        "router_kurtosis": 0.149,
+        "out_kurtosis": 0.361,
+        "wemg_graft_score": 0.5987,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " списке",
+          " θεραπεία",
+          "良心",
+          " aparición",
+          "écoute",
+          " гражд",
+          "_descr",
+          "��"
+        ],
+        "output_top_tokens": [
+          " everywhere",
+          "-testing",
+          " Alcohol",
+          "ptest",
+          " buit",
+          "</tool_call>",
+          " empt",
+          "وء"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 21,
+        "expert": 145,
+        "router_kurtosis": 0.122,
+        "out_kurtosis": 0.34,
+        "wemg_graft_score": 0.8261,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " ค้นหา",
+          " 직업",
+          " Spark",
+          "导出数据",
+          " چیزی",
+          " spoiler",
+          "不可抗力",
+          "歌手"
+        ],
+        "output_top_tokens": [
+          "allen",
+          " '/',",
+          "umu",
+          "匿名用户",
+          "uca",
+          "ubb",
+          "upe",
+          "(\"/{"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 21,
+        "expert": 70,
+        "router_kurtosis": 0.118,
+        "out_kurtosis": 0.313,
+        "wemg_graft_score": 0.8706,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " chc",
+          " 맛",
+          "สูจน์",
+          "精准扶贫",
+          " الخصوصية",
+          " gestión",
+          " Spark",
+          " 전문가"
+        ],
+        "output_top_tokens": [
+          " lines",
+          "ify",
+          "ypress",
+          "感的",
+          "if",
+          "est",
+          "ainter",
+          "usan"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 21,
+        "expert": 164,
+        "router_kurtosis": 0.134,
+        "out_kurtosis": 0.286,
+        "wemg_graft_score": 0.4941,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " Рожде",
+          " glo",
+          " больш",
+          "_PROVID",
+          " effett",
+          " التعد",
+          " 직업",
+          " Ott"
+        ],
+        "output_top_tokens": [
+          "apar",
+          " flot",
+          "-Smith",
+          ",<",
+          ".den",
+          "ecie",
+          " presentations",
+          "靶向"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 21,
+        "expert": 240,
+        "router_kurtosis": 0.103,
+        "out_kurtosis": 0.289,
+        "wemg_graft_score": 0.7908,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " gestione",
+          " specs",
+          " écoute",
+          " kinerja",
+          "edics",
+          "อย่างดี",
+          "企业名称",
+          " الخصوصية"
+        ],
+        "output_top_tokens": [
+          "formes",
+          "reur",
+          " roughly",
+          "IFEST",
+          " Ov",
+          " transforms",
+          "GEST",
+          " estimates"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 22,
+        "expert": 190,
+        "router_kurtosis": 0.16,
+        "out_kurtosis": 0.272,
+        "wemg_graft_score": 0.5922,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " спорт",
+          ">X",
+          " المزيد",
+          " создана",
+          " ดูทั้งหมด",
+          " фро",
+          " пожарной",
+          " гиги"
+        ],
+        "output_top_tokens": [
+          "/OR",
+          " OR",
+          " NI",
+          "/result",
+          "裔",
+          " FR",
+          ":result",
+          "-send"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      },
+      {
+        "layer": 22,
+        "expert": 39,
+        "router_kurtosis": 0.104,
+        "out_kurtosis": 0.291,
+        "wemg_graft_score": 0.6627,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          ">X",
+          " Intro",
+          " المزيد",
+          "办事指南",
+          "작성일",
+          "新常态",
+          " meditation",
+          "加速器"
+        ],
+        "output_top_tokens": [
+          "タク",
+          ";o",
+          "udging",
+          "Parsing",
+          "']=\"",
+          "pres",
+          " Giải",
+          "inality"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 22,
+        "expert": 147,
+        "router_kurtosis": 0.118,
+        "out_kurtosis": 0.267,
+        "wemg_graft_score": 0.7373,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " المزيد",
+          "Prefab",
+          "почки",
+          "ECCIÓN",
+          " учреди",
+          " Gebühr",
+          " środki",
+          " pioneered"
+        ],
+        "output_top_tokens": [
+          "ERRQ",
+          "-inf",
+          "eren",
+          " hierarchy",
+          " seeker",
+          "erk",
+          " greater",
+          "牙"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": false
+        }
+      }
+    ],
+    "sample_rescued_code_specialists": [
+      {
+        "layer": 20,
+        "expert": 115,
+        "router_kurtosis": 0.151,
+        "out_kurtosis": 0.328,
+        "wemg_graft_score": 0.5425,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " genes",
+          "Selection",
+          "тереть",
+          " precedent",
+          " flattened",
+          " tk",
+          " onComplete",
+          " cleanliness"
+        ],
+        "output_top_tokens": [
+          "etect",
+          "偶",
+          "想去",
+          "sted",
+          " lone",
+          "<const",
+          " tendencies",
+          " detections"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 21,
+        "expert": 145,
+        "router_kurtosis": 0.122,
+        "out_kurtosis": 0.34,
+        "wemg_graft_score": 0.8261,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " ค้นหา",
+          " 직업",
+          " Spark",
+          "导出数据",
+          " چیزی",
+          " spoiler",
+          "不可抗力",
+          "歌手"
+        ],
+        "output_top_tokens": [
+          "allen",
+          " '/',",
+          "umu",
+          "匿名用户",
+          "uca",
+          "ubb",
+          "upe",
+          "(\"/{"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 22,
+        "expert": 39,
+        "router_kurtosis": 0.104,
+        "out_kurtosis": 0.291,
+        "wemg_graft_score": 0.6627,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          ">X",
+          " Intro",
+          " المزيد",
+          "办事指南",
+          "작성일",
+          "新常态",
+          " meditation",
+          "加速器"
+        ],
+        "output_top_tokens": [
+          "タク",
+          ";o",
+          "udging",
+          "Parsing",
+          "']=\"",
+          "pres",
+          " Giải",
+          "inality"
+        ],
+        "flags": {
+          "arabic": true,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 25,
+        "expert": 168,
+        "router_kurtosis": 0.197,
+        "out_kurtosis": 0.778,
+        "wemg_graft_score": 0.6745,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " Anerk",
+          "總經理",
+          " buds",
+          " majeure",
+          " Bản",
+          "归属感",
+          " mieć",
+          "ulk"
+        ],
+        "output_top_tokens": [
+          "_[",
+          "__[",
+          "几分钟",
+          ".com",
+          " `[",
+          "][]",
+          " \"[",
+          "约"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 26,
+        "expert": 117,
+        "router_kurtosis": 0.119,
+        "out_kurtosis": 1.223,
+        "wemg_graft_score": 0.5961,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " зробит",
+          " каран",
+          " récomp",
+          " kurs",
+          "抓获",
+          " HB",
+          " обслуж",
+          "开学第一课"
+        ],
+        "output_top_tokens": [
+          " Rear",
+          "ione",
+          "-li",
+          "uits",
+          "FOB",
+          "盔",
+          " literal",
+          "{}"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 27,
+        "expert": 95,
+        "router_kurtosis": 0.104,
+        "out_kurtosis": 1.65,
+        "wemg_graft_score": 0.4601,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " клиент",
+          " гло",
+          "spro",
+          "AGENT",
+          "甜味",
+          " gratuiti",
+          " быстро",
+          "归宿"
+        ],
+        "output_top_tokens": [
+          "[…",
+          "nali",
+          "<|fim_prefix|>",
+          "rosse",
+          "curity",
+          "innan",
+          " unint",
+          "真抓"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 28,
+        "expert": 167,
+        "router_kurtosis": 0.093,
+        "out_kurtosis": 4.215,
+        "wemg_graft_score": 0.3712,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " Vim",
+          "敏感的",
+          " GSM",
+          "出处",
+          "行车",
+          " своими",
+          "xCD",
+          "_UID"
+        ],
+        "output_top_tokens": [
+          " operatives",
+          " asynchronously",
+          " externally",
+          " newly",
+          " statically",
+          " accesses",
+          "副本",
+          " freshly"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      },
+      {
+        "layer": 29,
+        "expert": 208,
+        "router_kurtosis": 0.476,
+        "out_kurtosis": 8.364,
+        "wemg_graft_score": 0.5137,
+        "english_live_drive": 0.0,
+        "router_top_tokens": [
+          " guilty",
+          " 냄새",
+          " fares",
+          " ESG",
+          " manic",
+          "格外的",
+          "上课",
+          "同比增加"
+        ],
+        "output_top_tokens": [
+          "有家",
+          " Ordered",
+          "[]",
+          "DF",
+          " till",
+          "Ordered",
+          "flan",
+          " ordered"
+        ],
+        "flags": {
+          "arabic": false,
+          "cjk": true,
+          "code": true
+        }
+      }
+    ]
+  }
+}

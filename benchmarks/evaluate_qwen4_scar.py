@@ -1589,7 +1589,7 @@ def run_report_and_audit(
     ax1.grid(axis="y", alpha=0.3)
 
     ppl_vals = [sc["ppl_delta_pct"], lo["ppl_delta_pct"]]
-    ax2.bar(["SCAR \n(Lockable I5=0)", "PlainLoRA\n(Un-lockable)"], ppl_vals, color=["#16a34a", "#f97316"], width=0.45)
+    ax2.bar(["SCAR Organ\n(640 Safe Rooms;\n64/64 Lock Parity)", "PlainLoRA\n(Shared-Pathway\nLoRA Baseline)"], ppl_vals, color=["#16a34a", "#f97316"], width=0.45)
     for i, val in enumerate(ppl_vals):
         y_txt = val - 0.08 if val < 0 else val + 0.08
         va_txt = "top" if val < 0 else "bottom"

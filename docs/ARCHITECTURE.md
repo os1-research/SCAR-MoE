@@ -9,10 +9,10 @@
 
 ## 1. Executive Summary
 
-Standard parameter-efficient fine-tuning (LoRA / QLoRA) modifies weights globally across all tokens and layers, causing four production failure modes on frontier sparse-MoE and hybrid linear-attention models:
+Standard parameter-efficient fine-tuning (LoRA / QLoRA) freezes base weights and supports adapter disabling/detachment, yet modifies representations globally across shared pathways when active. On frontier sparse-MoE and hybrid linear-attention models, **SCAR-MoE** focuses specifically on **low-impact surgical site selection (`W-EMG + Live` safe rooms), modular mounted-lockable capability grafting, conditional multi-hop Latent Relay, and Token-Zero epistemic compute gating**, addressing four operational gaps:
 
-1. **Unlocalized Collateral Drift:** Global weight updates perturb shared attention heads and high-impact specialist experts, degrading unrelated domains.
-2. **Irreversible Runtime Coupling:** Standard adapters cannot be selectively gated off per domain with guaranteed bitwise zero impact without detaching weights or swapping checkpoints.
+1. **Unlocalized Collateral Risk:** Shared-pathway updates and naive single-domain live pruning can perturb out-of-domain specialists (e.g., deleting dormant programming-syntax experts during English-only calibration).
+2. **Mounted Per-Organ Gating & Weight Readout:** Fine-grained domain switching while hooks remain mounted, paired with zero-inference vocabulary tomography (`inspect_organ`).
 3. **Blind Compute Allocation:** Reasoning-capable LLMs spend identical Chain-of-Thought (CoT) budgets on trivial factual queries, complex multi-hop problems, and ill-posed/unknowable questions.
 4. **Prohibitive Local Memory Footprint:** Loading and adapting 35B+ MoE checkpoints (`>100 GiB` on disk) on unified-memory workstations causes dense-merge OOM kills and OS page-cache starvation.
 
@@ -87,7 +87,7 @@ Input Prompt Tokens x
 | :--- | :--- | :--- |
 | **Frozen Backbone** | Base parameters remain `requires_grad=False`; reversible in-place folding via `merge_graft_deltas()` / `unmerge_graft_deltas()`. | Enforced across full unit suite |
 | **Identity Initialization** | $B_p = 0$ on `LockableAim` and $B_{\text{gu}}=0, B_d=0$ on W-EMG Delta, with Kaiming-uniform $A$ factors ensuring non-zero initial gradients. | `0.0e+00` initial logit drift |
-| **Bitwise Lock Isolation** | Hard boolean short-circuit (`if organ.name in state.locked: return None`) inside both `_on_organ_aim` and `_organ_delta`. | **`0.0e+00`** max logit diff, **`0/64`** changed predictions |
+| **Bitwise Lock Isolation** | Hard boolean short-circuit (`if organ.name in state.locked: return None`) inside both `_on_organ_aim` and `_organ_delta` while hooks remain mounted. | **`64/64` exact prediction parity** on validation suite; **`max \|Δlogit\| = 0.0`** on an independent `32`-token probe |
 | **Bit-Exact Serialization** | `save_pretrained()` / `from_pretrained()` persist specs, room indices, W-EMG tensors, and weights in `.safetensors`. | **`0.00e+00`** round-trip diff |
 | **Zero-Hook Static Folding** | Slice-sparse `<1.5 GiB` folding removes all forward hooks (`count_hooks(model) == 0`). | `95.9%` native speed on `Qwen3.5-9B`, `108.4%` on `Qwen4-35B-A3B` |
 | **Hardware Headroom Guard** | `UnifiedMemoryGuard` enforces `>= 5%` of initial available RAM & disk, swap tripwire, and `< 82°C` thermal guard. | `813` heartbeats, `0` faults on 35B BF16 |
