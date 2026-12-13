@@ -49,7 +49,7 @@ def test_i7_save_load_round_trip_and_spec_layout(model32, tmp_path):
     state = {key: value.clone() for key, value in scar.state_dict().items()}
     scar.save_pretrained(tmp_path / "pkg")
 
-    files = sorted(str(p.relative_to(tmp_path / "pkg")) for p in (tmp_path / "pkg").rglob("*") if p.is_file())
+    files = sorted(p.relative_to(tmp_path / "pkg").as_posix() for p in (tmp_path / "pkg").rglob("*") if p.is_file())
     assert files == [
         "adapter_config.json",
         "expert_atlas.safetensors",

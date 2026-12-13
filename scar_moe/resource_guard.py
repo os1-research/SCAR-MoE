@@ -16,6 +16,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import shutil
 import struct
 import subprocess
 import threading
@@ -37,30 +38,96 @@ class CleanAbort(RuntimeError):
     exit_code: int = CLEAN_ABORT_EXIT_CODE
 
 
+def _pread_bytes(fd: int, size: int, offset: int, lock: threading.Lock | None = None) -> bytes:
+    """Cross-platform `os.pread`: uses native POSIX `pread` when available, else thread-safe `lseek + read`."""
+    pread_fn = getattr(os, "pread", None)
+    if pread_fn is not None:
+        return pread_fn(fd, size, offset)
+    guard = lock if lock is not None else threading.Lock()
+    with guard:
+        os.lseek(fd, offset, os.SEEK_SET)
+        chunks: list[bytes] = []
+        remaining = size
+        while remaining > 0:
+            piece = os.read(fd, remaining)
+            if not piece:
+                break
+            chunks.append(piece)
+            remaining -= len(piece)
+        return b"".join(chunks)
+
+
 def read_meminfo() -> dict[str, int]:
-    """Read `/proc/meminfo` fields in bytes."""
-    out: dict[str, int] = {}
-    with open("/proc/meminfo", "r", encoding="utf-8") as fh:
-        for line in fh:
-            parts = line.split()
-            if len(parts) >= 2 and parts[0].endswith(":"):
-                key = parts[0][:-1]
-                val = int(parts[1])
-                unit = parts[2].lower() if len(parts) >= 3 else ""
-                out[key] = val * 1024 if unit == "kb" else val
-    return out
+    """Read `/proc/meminfo` fields in bytes (with cross-platform `psutil` / Win32 fallback)."""
+    meminfo_path = Path("/proc/meminfo")
+    if meminfo_path.is_file():
+        out: dict[str, int] = {}
+        with open(meminfo_path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0].endswith(":"):
+                    key = parts[0][:-1]
+                    val = int(parts[1])
+                    unit = parts[2].lower() if len(parts) >= 3 else ""
+                    out[key] = val * 1024 if unit == "kb" else val
+        return out
+    try:
+        import psutil  # type: ignore
+
+        vm = psutil.virtual_memory()
+        sm = psutil.swap_memory()
+        return {
+            "MemTotal": int(vm.total),
+            "MemAvailable": int(vm.available),
+            "MemFree": int(getattr(vm, "free", vm.available)),
+            "SwapTotal": int(sm.total),
+            "SwapFree": int(sm.free),
+        }
+    except Exception:
+        pass
+    if os.name == "nt":
+        import ctypes
+
+        class _MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        stat = _MEMORYSTATUSEX()
+        stat.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):  # type: ignore[attr-defined]
+            return {
+                "MemTotal": int(stat.ullTotalPhys),
+                "MemAvailable": int(stat.ullAvailPhys),
+                "MemFree": int(stat.ullAvailPhys),
+                "SwapTotal": max(0, int(stat.ullTotalPageFile) - int(stat.ullTotalPhys)),
+                "SwapFree": max(0, int(stat.ullAvailPageFile) - int(stat.ullAvailPhys)),
+            }
+    raise RuntimeError("Unable to query system memory on this platform")
 
 
 def read_disk_available(path: Path) -> tuple[int, int, int]:
-    """Return `(total_bytes, unprivileged_avail_bytes, filesystem_dev_id)` via `os.statvfs`."""
+    """Return `(total_bytes, unprivileged_avail_bytes, filesystem_dev_id)` via `os.statvfs` or `shutil.disk_usage`."""
     target = path
     while not target.exists() and target.parent != target:
         target = target.parent
-    st = os.statvfs(str(target))
-    dev_id = os.stat(str(target)).st_dev
-    total = int(st.f_blocks) * int(st.f_frsize)
-    avail = int(st.f_bavail) * int(st.f_frsize)  # unprivileged available bytes, NOT f_bfree
-    return total, avail, dev_id
+    dev_id = int(os.stat(str(target)).st_dev)
+    statvfs_fn = getattr(os, "statvfs", None)
+    if statvfs_fn is not None:
+        st = statvfs_fn(str(target))
+        total = int(st.f_blocks) * int(st.f_frsize)
+        avail = int(st.f_bavail) * int(st.f_frsize)  # unprivileged available bytes, NOT f_bfree
+        return total, avail, dev_id
+    usage = shutil.disk_usage(str(target))
+    return int(usage.total), int(usage.free), dev_id
 
 
 def read_gpu_temperature() -> float | None:
@@ -129,11 +196,12 @@ class UnifiedMemoryGuard:
         # 1. Process priority & CPU core reservation (>= 20% cores free for desktop/SSH)
         self.cpu_cores_total = os.cpu_count() or 4
         self.cpu_threads_capped = max(2, int(0.75 * self.cpu_cores_total))
-        self.nice_level = os.nice(0)
+        nice_fn = getattr(os, "nice", None)
+        self.nice_level = int(nice_fn(0)) if nice_fn is not None else 0
         if apply_process_limits:
-            if self.nice_level < 10:
+            if nice_fn is not None and self.nice_level < 10:
                 try:
-                    self.nice_level = os.nice(10 - self.nice_level)
+                    self.nice_level = int(nice_fn(10 - self.nice_level))
                 except OSError:
                     pass
             os.environ["OMP_NUM_THREADS"] = str(self.cpu_threads_capped)
@@ -468,21 +536,23 @@ class DiskShardNGramEmbedding(nn.Module):
             raise FileNotFoundError(f"no PLE n-gram shards matching {shard_prefix}* in {model_dir}")
 
         self._fds: dict[str, int] = {}
+        self._io_lock = threading.Lock()
         self._shard_meta: list[tuple[int, int, int]] = []  # (fd, base_byte_offset, num_rows)
         self._shard_paths: list[Path] = []
         self.embedding_dim = 0
         self.rows_per_shard = 0
         headers_cache: dict[str, tuple[int, dict[str, Any]]] = {}
+        open_flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
 
         for shard_idx, key, fname in shard_entries:
             fpath = self.model_dir / fname
             if fname not in self._fds:
-                fd = os.open(str(fpath), os.O_RDONLY)
+                fd = os.open(str(fpath), open_flags)
                 self._fds[fname] = fd
                 self._shard_paths.append(fpath)
-                raw_len = os.pread(fd, 8, 0)
+                raw_len = _pread_bytes(fd, 8, 0, self._io_lock)
                 hdr_len = struct.unpack("<Q", raw_len)[0]
-                hdr = json.loads(os.pread(fd, hdr_len, 8).decode("utf-8"))
+                hdr = json.loads(_pread_bytes(fd, hdr_len, 8, self._io_lock).decode("utf-8"))
                 headers_cache[fname] = (8 + hdr_len, hdr)
             data_start, hdr = headers_cache[fname]
             info = hdr[key]
@@ -513,7 +583,7 @@ class DiskShardNGramEmbedding(nn.Module):
             s_idx = gid // rps
             local_row = gid - s_idx * rps
             fd, base_off, _ = meta[s_idx]
-            row_data = os.pread(fd, rb, base_off + local_row * rb)
+            row_data = _pread_bytes(fd, rb, base_off + local_row * rb, self._io_lock)
             buf[pos * rb : (pos + 1) * rb] = row_data
         table = torch.frombuffer(buf, dtype=torch.bfloat16).reshape(len(uniq_list), self.embedding_dim).clone()
         out = table.index_select(0, inv).reshape(*indices.shape, self.embedding_dim)

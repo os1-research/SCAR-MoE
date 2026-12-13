@@ -273,27 +273,36 @@ class EpistemicGovernor:
         run_seismic: bool = True,
         seismic_layer: int | None = None,
         seismic_seed: int = 0,
+        seismic_mode: str = "fast_tail",
         activate: Callable[[], Any] | None = None,
     ) -> tuple[GovernorDecision, dict[str, float]]:
         """Run Token-Zero prefill (+ optional micro-batched FP32 seismic probe) preserving prompt tail."""
         safe_ids = truncate_prompt_preserving_tail(prompt_ids, max_tokens=self.max_prompt_tokens)
-        act = activate
-        if act is None and adapter is not None:
-            act = lambda: adapter.session("auto", decision_window=decision_window)
-        pf = prefill_signals(
-            model,
-            [safe_ids],
-            adapter=adapter,
-            activate=act,
-            pad_token_id=pad_token_id,
-            max_batch=1,
+        needs_seismic = run_seismic and any(c in self.channels for c in ("combo", "angle", "fr", "gate_fr"))
+        needs_adapter_prefill = adapter is not None and (
+            activate is not None
+            or any(
+                c in self.channels
+                for c in ("brake_score", "brake_alarm", "decision_u0", "wemg_specialist_mass", "wemg_dark_room_share")
+            )
         )
         raw: dict[str, float] = {}
-        if "entropy" in pf:
-            raw["entropy"] = float(pf["entropy"][0])
-        if "brake_score" in pf:
-            raw["brake_score"] = float(pf["brake_score"][0])
-        needs_seismic = run_seismic and any(c in self.channels for c in ("combo", "angle", "fr", "gate_fr"))
+        if not needs_seismic or needs_adapter_prefill:
+            act = activate
+            if act is None and adapter is not None:
+                act = lambda: adapter.session("auto", decision_window=decision_window)
+            pf = prefill_signals(
+                model,
+                [safe_ids],
+                adapter=adapter,
+                activate=act,
+                pad_token_id=pad_token_id,
+                max_batch=1,
+            )
+            if "entropy" in pf:
+                raw["entropy"] = float(pf["entropy"][0])
+            if "brake_score" in pf and pf["brake_score"][0] is not None:
+                raw["brake_score"] = float(pf["brake_score"][0])
         if needs_seismic:
             if adapter is not None:
                 with adapter.session("off"):
@@ -305,6 +314,7 @@ class EpistemicGovernor:
                         eps=self.seismic_eps,
                         seed=seismic_seed,
                         max_batch=self.seismic_max_batch,
+                        mode=seismic_mode,
                     )
             else:
                 pr = seismic_probe(
@@ -315,7 +325,10 @@ class EpistemicGovernor:
                     eps=self.seismic_eps,
                     seed=seismic_seed,
                     max_batch=self.seismic_max_batch,
+                    mode=seismic_mode,
                 )
+            if "entropy" not in raw and "entropy" in pr:
+                raw["entropy"] = float(pr["entropy"])
             for key in ("combo", "angle", "fr", "gate_fr"):
                 if key in pr:
                     raw[key] = float(pr[key])

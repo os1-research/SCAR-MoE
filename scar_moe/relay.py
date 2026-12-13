@@ -36,7 +36,7 @@ from torch import Tensor, nn
 from .backbone import moe_block
 from .gate import SMALL_INIT_STD, UncertaintyProbe
 from .organs import DenseFalsifierOrgan, DenseRelayOrgan, FalsifierOrgan, RelayOrgan
-from .verdict import VERDICT_BRAKE, VERDICT_FAST, VERDICT_UNRESOLVED, EpistemicBrake, VerdictHead, commit
+from .verdict import VERDICT_BRAKE, VERDICT_CONSENSUS, VERDICT_FAST, VERDICT_UNRESOLVED, EpistemicBrake, VerdictHead, commit
 
 EXCLUSIVE_FALLBACK = 30.0  # logit penalty per unit of usage for rows that cannot be served with fresh experts only
 
@@ -114,6 +114,7 @@ class RelayOptions:
     brake_pool: str = "row"  # "sequence": one gate per sequence, from the mean D_clash of its decision rows
     brake_action: str = "steer"  # "signal": gate and verdict are published, no brake term is committed
     critic_scope: str = "all"  # "decision" (critic role): the falsifier stream runs on decision rows only
+    convergence_tol: float = 0.0  # > 0 halts active rows early when relative L2 state drift <= convergence_tol
     telemetry: bool = False
     trace: bool = False
 
@@ -501,6 +502,8 @@ class LatentRelay:
         brake_weight = zeros
         brake_gate = zeros
         d_final = zeros  # D_clash of every row, weighted over the cycles exactly like the proposal it commits
+        u_final = zeros  # exit-probe u_end weighted over the cycles like the committed proposal
+        prev_proposal = h_end0.float()
         remain = torch.ones(g, dtype=torch.float32, device=anchor)  # prod_{s<t} (1 - lam_s)
         result = RelayResult(h_end0, zeros, zeros, act_rec[0], zeros, zeros, cycles, verdict)
         trace = None
@@ -649,6 +652,15 @@ class LatentRelay:
                     allowed = deciding_t if opt.use_brake else torch.zeros_like(deciding_t)
                     code = torch.where((code == VERDICT_BRAKE) & ~allowed, VERDICT_UNRESOLVED, code)
 
+            if opt.convergence_tol > 0.0:
+                ref_prop = pick(prev_proposal)
+                rel_drift = (proposal.detach().float() - ref_prop).norm(dim=-1) / (ref_prop.norm(dim=-1) + 1e-6)
+                if t >= opt.t_min and t < t_max:
+                    converged = rel_drift <= float(opt.convergence_tol)
+                    halt = halt | converged
+                    code = torch.where(converged, VERDICT_CONSENSUS, code)
+                prev_proposal = prev_proposal.index_copy(0, local, proposal.detach().float())
+
             u_rec[t - 1], d_rec[t - 1] = _dense(u_t, active, g), _dense(d_t, active, g)
             act_rec[t - 1] = torch.zeros(g, dtype=torch.bool, device=anchor).index_fill_(0, local, True)
             if fresh_rec is not None and fresh is not None:
@@ -685,6 +697,7 @@ class LatentRelay:
                     verdict = torch.where(sampled, code, verdict)
                     decided = decided | sampled
                     d_final = torch.where(sampled, d_t, d_final)
+                    u_final = torch.where(sampled, u_t.float(), u_final)
                     if critic:  # the gate of the cycle that is committed
                         brake_gate = torch.where(sampled, gate_t, brake_gate)
                 else:
@@ -695,6 +708,7 @@ class LatentRelay:
                     # In the critic role p_t belongs to the answer path and is a constant for everything the
                     # critic produces: its score, and the expectation of the hard gate rule.
                     d_final = d_final + (weight.detach() if critic else weight) * d_t
+                    u_final = u_final + weight * u_t.float()
                     if critic:
                         brake_gate = brake_gate + weight.detach() * gate_t
                 w_rec[t - 1] = weight
@@ -709,6 +723,7 @@ class LatentRelay:
             w_rec[t - 1] = torch.zeros(g, dtype=torch.float32, device=anchor).index_fill_(0, halted, 1.0)
             brake_gate = brake_gate.index_copy(0, halted, gate_t[halt])  # the gate of each row's last cycle
             d_final = d_final.index_copy(0, halted, d_t[halt].float())
+            u_final = u_final.index_copy(0, halted, u_t[halt].float())
             if t == t_max:
                 if not critic:  # coupled: the decision table brakes at T_max only
                     braked = (code == VERDICT_BRAKE).to(gate_t.dtype)
@@ -755,7 +770,9 @@ class LatentRelay:
             # Gate and verdict stand as published; nothing multiplies the brake vector .
             brake_weight = applied = torch.zeros_like(brake_weight)
         brake_term = self.brake(applied, opt.kappa).to(anchor)
-        result.committed = commit(h_end0, final, u0.to(anchor), rho.to(anchor), brake_term, opt.commit_weighting)
+        result.committed = commit(
+            h_end0, final, u0.to(anchor), rho.to(anchor), brake_term, opt.commit_weighting, u_final=u_final
+        )
         result.u_end, result.d_clash = torch.stack(u_rec), torch.stack(d_rec)
         result.active, result.halt_weights = torch.stack(act_rec), torch.stack(w_rec)
         result.brake_weight, result.cycles, result.verdict = brake_weight, cycles, verdict

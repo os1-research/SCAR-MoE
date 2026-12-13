@@ -55,4 +55,44 @@ def distill_kl(
     return mean * temperature**2
 
 
-__all__ = ["counterfactual_margin_loss", "distill_kl", "ortho_loss", "ponder_budget_loss"]
+def depth1_anchor_kl_loss(
+    relayed_logits: Tensor,
+    base_logits: Tensor,
+    *,
+    confidence_threshold: float = 0.70,
+    mask: Tensor | None = None,
+    temperature: float = 1.0,
+) -> Tensor:
+    """Anti-overshoot KL anchor penalising relay divergence strictly on high-confidence Pass-0 (1-hop) tokens.
+
+    Tokens where detached Pass-0 `max_v softmax(base_logits)` exceeds `confidence_threshold` receive smooth linear
+    ramp weights `clamp((p_max - tau) / (1 - tau), 0, 1)`, whereas uncertain multi-hop tokens (`p_max <= tau`)
+    receive exact 0.0 weight and remain completely free for multi-cycle Latent Relay refinement.
+    """
+    if not 0.0 <= float(confidence_threshold) < 1.0:
+        raise ValueError(f"confidence_threshold must lie in [0, 1), got {confidence_threshold!r}")
+    if float(temperature) <= 0.0:
+        raise ValueError(f"temperature must be positive, got {temperature!r}")
+    if relayed_logits.numel() == 0:
+        return relayed_logits.float().sum() * 0.0
+    base_det = base_logits.detach().float()
+    raw_max_p = F.softmax(base_det, dim=-1).amax(dim=-1)
+    anchor_w = (raw_max_p - float(confidence_threshold)).div(1.0 - float(confidence_threshold)).clamp(0.0, 1.0)
+    if mask is not None:
+        anchor_w = anchor_w * mask.to(anchor_w.dtype)
+    denom = anchor_w.sum()
+    if float(denom.detach().item()) <= 0.0:
+        return relayed_logits.float().sum() * 0.0
+    student_log_p = F.log_softmax(relayed_logits.float() / temperature, dim=-1)
+    teacher_log_p = F.log_softmax(base_det / temperature, dim=-1)
+    kl = (teacher_log_p.exp() * (teacher_log_p - student_log_p)).sum(dim=-1)
+    return ((kl * anchor_w).sum() / denom.clamp_min(1e-8)) * (temperature**2)
+
+
+__all__ = [
+    "counterfactual_margin_loss",
+    "depth1_anchor_kl_loss",
+    "distill_kl",
+    "ortho_loss",
+    "ponder_budget_loss",
+]

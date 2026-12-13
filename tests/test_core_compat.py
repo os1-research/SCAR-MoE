@@ -133,7 +133,7 @@ def test_package_written_before_row_brake_legacy_loads_and_behaves_as_before(mod
     for name in (*NEW_FIELDS, *ADDITIVE_LEGACY_FIELDS):
         del saved[name]
     path.write_text(json.dumps(saved, indent=2, sort_keys=True))
-    files = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file())
+    files = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
     assert files == [  # exactly the legacy layout: no optional organ files
         "adapter_config.json",
         "expert_atlas.safetensors",

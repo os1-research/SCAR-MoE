@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import weakref
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +28,220 @@ _ZERO_CENTERED_NORMS = frozenset(
         "Gemma3RMSNorm",
     }
 )
+_FP8_DTYPES = tuple(
+    dt
+    for _dt_name in ("float8_e4m3fn", "float8_e5m2", "float8_e4m3fnuz", "float8_e5m2fnuz")
+    if (dt := getattr(torch, _dt_name, None)) is not None
+)
+
+
+def _apply_weight_scale(weight_f32: Tensor, scale_f32: Tensor) -> Tensor:
+    """Broadcast or blockwise-expand `scale_f32` onto `weight_f32` (2D `(out, in)` or 3D `(E, out, in)`)."""
+    if scale_f32.ndim == 0 or scale_f32.numel() == 1:
+        return weight_f32 * scale_f32.reshape(())
+    if scale_f32.ndim == weight_f32.ndim:
+        ok = True
+        for w_dim, s_dim in zip(weight_f32.shape, scale_f32.shape):
+            if s_dim not in (1, w_dim):
+                ok = False
+                break
+        if ok:
+            return weight_f32 * scale_f32
+        # Blockwise 2D scale `(out // bs_r, in // bs_c)` (e.g. DeepSeek-V3 / Qwen FP8 128x128 blocks)
+        if weight_f32.ndim == 2 and scale_f32.ndim == 2:
+            rep_r = math.ceil(weight_f32.shape[0] / scale_f32.shape[0])
+            rep_c = math.ceil(weight_f32.shape[1] / scale_f32.shape[1])
+            expanded = scale_f32.repeat_interleave(rep_r, dim=0).repeat_interleave(rep_c, dim=1)
+            return weight_f32 * expanded[: weight_f32.shape[0], : weight_f32.shape[1]]
+    if scale_f32.ndim == 1 and weight_f32.ndim == 2 and scale_f32.shape[0] == weight_f32.shape[0]:
+        return weight_f32 * scale_f32[:, None]
+    return weight_f32 * scale_f32
+
+
+def _slice_tensor(t: Tensor, index: tuple[int, Tensor | int] | None) -> Tensor:
+    if index is None:
+        return t
+    dim, idx = index
+    if dim == 0 and isinstance(idx, int):
+        return t[idx]
+    if isinstance(idx, int):
+        return t.select(dim, idx)
+    return t.index_select(dim, idx.to(t.device))
+
+
+def dequantize_weight(
+    source: Any,
+    *,
+    module: nn.Module | None = None,
+    attr: str = "weight",
+    index: tuple[int, Tensor | int] | None = None,
+    device: torch.device | None = None,
+    dtype: torch.dtype = torch.float32,
+) -> Tensor:
+    """Transparently reconstruct a weight tensor (or slice) from FP32/BF16/FP16, `bitsandbytes` 4-bit/8-bit, or FP8.
+
+    Supports:
+    - `bitsandbytes` 4-bit NF4/FP4 (`Params4bit` with `.quant_state`)
+    - Portable/CPU packed 4-bit NF4 (`uint8` `(numel // 2, 1)` with `._packed_4bit_meta`)
+    - `bitsandbytes` 8-bit (`Int8Params` with `.SCB` / `module.state.SCB`)
+    - FP8 (`float8_e4m3fn` / `float8_e5m2`) and scaled INT8 2D/3D weights (`<attr>_scale` / `weight_scale`)
+      with pre-dequantization `dim=0` slicing so 3D MoE expert scans never expand the full `(E, 2I, d)` tensor.
+    """
+    if isinstance(source, nn.Module):
+        mod = source if module is None else module
+        w: Tensor = getattr(source, attr)
+    else:
+        mod = module
+        w = source
+
+    target_dev = w.device if device is None else torch.device(device)
+
+    # 1) bitsandbytes 4-bit NF4 / FP4 (`Params4bit`)
+    qstate = getattr(w, "quant_state", None)
+    if qstate is not None:
+        import bitsandbytes.functional as bnb_f
+
+        full = bnb_f.dequantize_4bit(w.data, qstate)
+        if mod is not None and full.ndim != 2 and hasattr(mod, "out_features") and hasattr(mod, "in_features"):
+            full = full.view(int(mod.out_features), int(mod.in_features))
+        out = _slice_tensor(full, index)
+        return out.to(device=target_dev, dtype=dtype)
+
+    # 2) Portable / CPU packed 4-bit NF4 (`(numel // 2, 1)` uint8)
+    meta4 = getattr(w, "_packed_4bit_meta", None)
+    if meta4 is not None:
+        packed = w.detach().reshape(-1)
+        hi = (packed >> 4) & 0x0F
+        lo = packed & 0x0F
+        q_idx = torch.stack([hi, lo], dim=-1).reshape(-1).long()
+        cb = meta4["codebook"].to(device=w.device, dtype=torch.float32)
+        bs = int(meta4["block_size"])
+        amax = meta4["absmax"].to(device=w.device, dtype=torch.float32).unsqueeze(-1)
+        full = (cb[q_idx].view(-1, bs) * amax).reshape(meta4["shape"])
+        out = _slice_tensor(full, index)
+        return out.to(device=target_dev, dtype=dtype)
+
+    # 3) bitsandbytes 8-bit (`Int8Params` with SCB per-row max scale)
+    scb = getattr(w, "SCB", None)
+    if scb is None and mod is not None:
+        scb = getattr(getattr(mod, "state", None), "SCB", None)
+    if w.dtype == torch.int8 and scb is not None:
+        w_raw = w.detach()
+        scb_t = scb.detach()
+        if index is not None and index[0] == 0:
+            w_raw = _slice_tensor(w_raw, index)
+            scb_t = _slice_tensor(scb_t, (0, index[1]))
+            out = w_raw.to(device=target_dev, dtype=torch.float32) * (
+                scb_t.to(device=target_dev, dtype=torch.float32).unsqueeze(-1) / 127.0
+            )
+            return out.to(dtype=dtype)
+        full = w_raw.to(device=target_dev, dtype=torch.float32) * (
+            scb_t.to(device=target_dev, dtype=torch.float32).unsqueeze(-1) / 127.0
+        )
+        return _slice_tensor(full, index).to(dtype=dtype)
+
+    # 4) FP8 (`float8_e4m3fn` / `float8_e5m2`) or scaled tensor (`<attr>_scale` / `weight_scale` / `_weight_scale`)
+    scale = getattr(w, "_weight_scale", None)
+    if scale is None and mod is not None:
+        for s_name in (f"{attr}_scale", f"{attr}_scale_inv", "weight_scale", "weight_scale_inv"):
+            cand = getattr(mod, s_name, None)
+            if isinstance(cand, Tensor):
+                scale = cand
+                break
+    if w.dtype in _FP8_DTYPES or scale is not None:
+        w_raw = w.detach()
+        s_raw = scale.detach() if isinstance(scale, Tensor) else None
+        if index is not None and index[0] == 0 and isinstance(index[1], int):
+            e_i = int(index[1])
+            w_sub = w_raw[e_i]
+            if s_raw is not None and s_raw.ndim == w_raw.ndim and s_raw.shape[0] == w_raw.shape[0]:
+                s_sub: Tensor | None = s_raw[e_i]
+            else:
+                s_sub = s_raw
+            out = w_sub.to(device=target_dev, dtype=torch.float32)
+            if s_sub is not None:
+                out = _apply_weight_scale(out, s_sub.to(device=target_dev, dtype=torch.float32))
+            return out.to(dtype=dtype)
+        out = w_raw.to(device=target_dev, dtype=torch.float32)
+        if s_raw is not None:
+            out = _apply_weight_scale(out, s_raw.to(device=target_dev, dtype=torch.float32))
+        return _slice_tensor(out, index).to(dtype=dtype)
+
+    # 5) Standard floating-point tensor (slice before device/dtype cast to minimise peak memory)
+    out = _slice_tensor(w.detach(), index)
+    return out.to(device=target_dev, dtype=dtype)
+
+
+@torch.no_grad()
+def quantize_moe_experts_fp8(model: nn.Module) -> nn.Module:
+    """Compress fused 3D MoE expert weights (`gate_up_proj`, `down_proj`) in-place to per-row `float8_e4m3fn`.
+
+    Cuts routed-expert memory by 50% vs BF16 (75% vs FP32) — fitting 7B 64-expert MoEs like `OLMoE-1B-7B`
+    comfortably inside a 12 GB GPU — while preserving differentiable routing (`top_k_weights`) and full
+    compatibility with zero-inference W-EMG scanning and SCAR surgical organs.
+    """
+    import math as _math  # noqa: F401
+
+    fp8_dtype = getattr(torch, "float8_e4m3fn", None)
+    if fp8_dtype is None:
+        raise RuntimeError("torch.float8_e4m3fn is not available in this PyTorch build")
+    info = inspect_backbone(model)
+    if not info.is_moe:
+        raise TypeError("quantize_moe_experts_fp8 requires a sparse-MoE backbone")
+
+    for layer in info.layers:
+        experts = getattr(layer.mlp, "experts", None)
+        if experts is None:
+            continue
+        for p_name in ("gate_up_proj", "down_proj"):
+            orig: Tensor = getattr(experts, p_name).detach()
+            dev = orig.device
+            wf = orig.float()
+            row_scale = (wf.abs().amax(dim=-1, keepdim=True).clamp_min(1e-8) / 448.0).to(device=dev, dtype=torch.float32)
+            q_w = (wf / row_scale).clamp(-448.0, 448.0).to(device=dev, dtype=fp8_dtype)
+            setattr(experts, p_name, nn.Parameter(q_w, requires_grad=False))
+            scale_attr = f"{p_name}_scale"
+            if scale_attr in experts._buffers:
+                experts._buffers[scale_attr] = row_scale
+            else:
+                experts.register_buffer(scale_attr, row_scale)
+
+        def _make_fp8_forward(_emod: nn.Module):
+            def _fp8_forward(hidden_states: Tensor, top_k_index: Tensor, top_k_weights: Tensor) -> Tensor:
+                orig_shape = hidden_states.shape
+                x_flat = hidden_states.reshape(-1, orig_shape[-1])
+                comp_dtype = (
+                    x_flat.dtype
+                    if x_flat.dtype in (torch.float16, torch.bfloat16, torch.float32)
+                    else torch.float32
+                )
+                out = torch.zeros_like(x_flat, dtype=comp_dtype)
+                act_fn = getattr(_emod, "act_fn", F.silu)
+                for e_raw in top_k_index.unique().tolist():
+                    e_idx = int(e_raw)
+                    if e_idx < 0:
+                        continue
+                    rows, slots = torch.where(top_k_index == e_idx)
+                    if rows.numel() == 0:
+                        continue
+                    w_gu = dequantize_weight(
+                        _emod, attr="gate_up_proj", index=(0, e_idx), device=x_flat.device, dtype=comp_dtype
+                    )
+                    w_d = dequantize_weight(
+                        _emod, attr="down_proj", index=(0, e_idx), device=x_flat.device, dtype=comp_dtype
+                    )
+                    x_e = x_flat.index_select(0, rows).to(comp_dtype)
+                    gate, up = F.linear(x_e, w_gu).chunk(2, dim=-1)
+                    h_e = act_fn(gate) * up
+                    y_e = F.linear(h_e, w_d)
+                    g_e = top_k_weights[rows, slots].unsqueeze(-1).to(comp_dtype)
+                    out = out.index_add(0, rows, y_e * g_e)
+                return out.to(hidden_states.dtype).view(orig_shape)
+
+            return _fp8_forward
+
+        experts.forward = _make_fp8_forward(experts)
+    return model
 
 
 @dataclass(frozen=True)
@@ -287,16 +502,27 @@ def _inspect_qwen4_moe(decoder: nn.Module, layers: tuple[nn.Module, ...]) -> Bac
 
 
 def _inspect_standard_moe(decoder: nn.Module, layers: tuple[nn.Module, ...]) -> BackboneInfo:
+    moe_layers: list[nn.Module] = []
+    l_half = len(layers) // 2
     for index, layer in enumerate(layers):
         mlp = getattr(layer, "mlp", None)
         gate, experts = getattr(mlp, "gate", None), getattr(mlp, "experts", None)
-        ok = (
-            isinstance(getattr(layer, "post_attention_layernorm", None), nn.Module)
-            and sequence_mixer(layer) is not None
-            and isinstance(getattr(gate, "weight", None), torch.Tensor)
+        is_moe_layer = (
+            isinstance(getattr(gate, "weight", None), torch.Tensor)
             and isinstance(getattr(gate, "top_k", None), int)
             and isinstance(getattr(experts, "gate_up_proj", None), torch.Tensor)
             and isinstance(getattr(experts, "down_proj", None), torch.Tensor)
+        )
+        is_dense_prefix = (
+            index < l_half
+            and isinstance(getattr(mlp, "gate_proj", None), nn.Linear)
+            and isinstance(getattr(mlp, "up_proj", None), nn.Linear)
+            and isinstance(getattr(mlp, "down_proj", None), nn.Linear)
+        )
+        ok = (
+            isinstance(getattr(layer, "post_attention_layernorm", None), nn.Module)
+            and sequence_mixer(layer) is not None
+            and (is_moe_layer or is_dense_prefix)
         )
         if not ok:
             raise TypeError(
@@ -304,7 +530,11 @@ def _inspect_standard_moe(decoder: nn.Module, layers: tuple[nn.Module, ...]) -> 
                 "(`post_attention_layernorm`, `self_attn`/`linear_attn`, `mlp.gate`, "
                 "`mlp.experts.gate_up_proj/down_proj`)."
             )
-    first = layers[0]
+        if is_moe_layer:
+            moe_layers.append(layer)
+    if not moe_layers:
+        raise TypeError("no Sparse-MoE layers found in decoder")
+    first = moe_layers[0]
     gate, experts = first.mlp.gate, first.mlp.experts
     if getattr(experts, "is_transposed", False) or getattr(experts, "has_bias", False):
         raise TypeError("unsupported experts layout: transposed weights or expert biases are not handled")
@@ -390,9 +620,13 @@ def inspect_backbone(model: nn.Module) -> BackboneInfo:
         raise TypeError("the text decoder has no layers")
     if _looks_like_qwen4_decoder(decoder):
         return _inspect_qwen4_moe(decoder, layers)
-    mlp0 = getattr(layers[0], "mlp", None)
-    if getattr(mlp0, "experts", None) is not None and getattr(mlp0, "gate", None) is not None:
+    if any(
+        getattr(getattr(layer, "mlp", None), "experts", None) is not None
+        and getattr(getattr(layer, "mlp", None), "gate", None) is not None
+        for layer in layers
+    ):
         return _inspect_standard_moe(decoder, layers)
+    mlp0 = getattr(layers[0], "mlp", None)
     if getattr(mlp0, "gate_proj", None) is not None and getattr(mlp0, "down_proj", None) is not None:
         return _inspect_dense_swiglu(decoder, layers)
     raise TypeError(
@@ -455,7 +689,8 @@ def moe_block(
     """
     shared_mod = getattr(mlp, "shared_expert", None)
     shared = shared_mod.forward(x) if shared_mod is not None else None
-    logits = F.linear(x, mlp.gate.weight)
+    gate_w = dequantize_weight(mlp.gate, device=x.device, dtype=x.dtype)
+    logits = F.linear(x, gate_w)
     _, weights, indices = route(logits, top_k, norm_topk_prob, bias)
     routed = mlp.experts.forward(x, indices, weights)
     if shared is not None:
@@ -476,7 +711,7 @@ def mlp_block(
 ) -> tuple[Tensor, Tensor | None]:
     """Run the MLP / MoE sub-layer of `layer_idx` via `.forward` (bypassing hooks), returning `(out, indices)`."""
     mlp = info.layers[layer_idx].mlp
-    if info.is_moe:
+    if info.is_moe and getattr(mlp, "experts", None) is not None:
         return moe_block(mlp, x, top_k, norm_topk_prob, bias)
     return mlp.forward(x), None
 
@@ -492,7 +727,17 @@ def embedding_tables(model: nn.Module) -> tuple[Tensor, Tensor]:
         lm_head = getattr(model, "lm_head", None)
     if embed is None or lm_head is None:
         raise ValueError(f"cannot locate input embeddings and lm_head on {type(model).__name__}")
-    w_e, w_u = embed.weight.detach(), lm_head.weight.detach()
+    w_e_raw, w_u_raw = embed.weight, lm_head.weight
+    w_e = (
+        dequantize_weight(embed, dtype=torch.float32)
+        if (getattr(w_e_raw, "quant_state", None) is not None or not w_e_raw.is_floating_point() or w_e_raw.dtype in _FP8_DTYPES)
+        else w_e_raw.detach()
+    )
+    w_u = (
+        dequantize_weight(lm_head, dtype=torch.float32)
+        if (getattr(w_u_raw, "quant_state", None) is not None or not w_u_raw.is_floating_point() or w_u_raw.dtype in _FP8_DTYPES)
+        else w_u_raw.detach()
+    )
     vocab = min(int(w_e.shape[0]), int(w_u.shape[0]))
     return w_e[:vocab], w_u[:vocab]
 
@@ -539,9 +784,13 @@ def experts_backend(info: BackboneInfo) -> str:
     """Name of the experts implementation the backbone dispatches to (`eager` when unset or dense)."""
     if not info.is_moe:
         return "eager"
-    experts = info.layers[0].mlp.experts
+    moe_layer = next(layer for layer in info.layers if getattr(layer.mlp, "experts", None) is not None)
+    experts = moe_layer.mlp.experts
     config = getattr(experts, "config", None) or getattr(info.decoder, "config", None)
-    return getattr(config, "_experts_implementation", None) or "eager"
+    backend = getattr(config, "_experts_implementation", None) or "eager"
+    if backend == "auto":
+        return "grouped_mm"
+    return backend
 
 
 def ple_layers(info: BackboneInfo) -> list[int]:

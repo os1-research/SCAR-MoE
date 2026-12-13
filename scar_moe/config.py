@@ -21,7 +21,7 @@ ANTI_REPEAT_MODES = ("penalty", "exclusive", "off")
 FORK_MODES = ("additive", "split")
 RELAY_MODES = ("context_replay", "full")
 HALT_TRAIN_MODES = ("mixture", "sample")
-COMMIT_WEIGHTINGS = ("straight_through", "soft", "hard")
+COMMIT_WEIGHTINGS = ("straight_through", "soft", "hard", "adaptive_uncertainty")
 EXPERT_BACKENDS = ("eager", "grouped_mm")
 FALSIFIER_ROLES = ("critic", "coupled")
 AIM_SCOPES = ("gated", "all")
@@ -114,12 +114,16 @@ class OrganSpec:
     aim_alpha: float = 0.0
     aim_layers: list[int] | None = None
     aim_targets: list[str] | None = None
+    # Optional co-locked additive logit bias on the base MoE router's safe-room slots `S_l` (MoE backbones only):
+    router_bias: bool = False
 
     def validate(self, config: ScarConfig) -> None:
         if not _NAME.match(self.name):
             raise ValueError(f"organ name {self.name!r} must match {_NAME.pattern} (it is used as a file name)")
         if self.domain not in config.domains:
             raise ValueError(f"organ {self.name!r}: unknown domain {self.domain!r}; known domains: {config.domains}")
+        if self.router_bias and config.mlp_kind != "moe":
+            raise ValueError(f"organ {self.name!r}: router_bias=True is only supported on MoE backbones")
         if self.rank < 1:
             raise ValueError(f"organ {self.name!r}: need rank >= 1")
         if self.aim_rank < 0:
@@ -260,7 +264,8 @@ class ScarConfig:
     brake_action: str = "steer"  # "signal": score, gate and verdict as for "steer", but no brake term is committed
     halt_temperature: float = 0.1
     halt_train: str = "mixture"  # training: commit the p_t mixture of the cycles, or one sampled cycle per row
-    commit_weighting: str = "straight_through"  # commit gain: rho (straight_through / hard) or rho * u (soft)
+    commit_weighting: str = "straight_through"  # commit gain: rho (straight_through / hard), rho*u (soft), or adaptive_uncertainty
+    convergence_tol: float = 0.0  # > 0 halts multi-cycle relay early when relative L2 state drift <= convergence_tol
     strict_danger_scale: float = 0.85
     core_loop_scale: float = 0.8
     # --- organs and runtime
@@ -395,6 +400,8 @@ class ScarConfig:
                 raise ValueError(f"{name} must be positive, got {getattr(self, name)!r}")
         if not 0.0 < self.anti_repeat_decay <= 1.0:
             raise ValueError(f"anti_repeat_decay must lie in (0, 1], got {self.anti_repeat_decay}")
+        if float(self.convergence_tol) < 0.0:
+            raise ValueError(f"convergence_tol must be >= 0.0 (0 disables), got {self.convergence_tol!r}")
         for name in (
             "probe_rank",
             "mode_bottleneck",

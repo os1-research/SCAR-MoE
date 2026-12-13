@@ -120,7 +120,7 @@ def test_pipeline_runs_the_phase_two_stages_in_order_and_they_compose(model, tmp
     assert all(parameter.grad is None and not parameter.requires_grad for parameter in model.parameters())
     assert not scar.training and all(parameter.grad is None for parameter in scar.parameters())
 
-    files = {str(path.relative_to(out)) for path in out.rglob("*") if path.is_file()}
+    files = {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
     assert {
         "metrics.json", "train_log.jsonl", "atlas/expert_atlas.safetensors", "atlas/atlas_report.json",
         "brake_calibration.json", "v_brake_trained.pt", "adapter/adapter_config.json",

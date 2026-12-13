@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,6 +37,7 @@ from torch import Tensor, nn
 
 from .backbone import (
     BackboneInfo,
+    dequantize_weight,
     embedding_tables,
     final_norm_gain,
     inspect_backbone,
@@ -48,6 +49,7 @@ from .backbone import (
 __all__ = [
     "DenseAnatomy",
     "MoeAnatomy",
+    "build_multidomain_calibration_slate",
     "excess_kurtosis",
     "inspect_organ_wemg",
     "measure_dense_live_drive",
@@ -318,8 +320,10 @@ def scan_moe_anatomy(
 
     for l in chosen:
         layer = info.layers[l]
+        if getattr(layer.mlp, "experts", None) is None or getattr(layer.mlp, "gate", None) is None:
+            continue
         dev = module_device(layer)
-        w_router = layer.mlp.gate.weight.detach().to(dev)
+        w_router = dequantize_weight(layer.mlp.gate, device=dev, dtype=torch.float32)
         rk, vr, rids = _chunked_router_stats(
             info, l, w_e, w_router, info.top_k, vocab_chunk, k_tok, valid_vocab_mask
         )
@@ -331,8 +335,6 @@ def scan_moe_anatomy(
         gamma_l = pre_mlp_norm_gain(info, l).to(dev)
         gf = gamma_f.to(dev)
         experts = layer.mlp.experts
-        gu_all = experts.gate_up_proj.detach()  # (E, 2I, d)
-        dn_all = experts.down_proj.detach()  # (E, d, I)
 
         # Compute expert energies and batched output readout kurtosis in mini-batches of `eb` experts
         e_energy = torch.zeros(E, dtype=torch.float32)
@@ -342,8 +344,8 @@ def scan_moe_anatomy(
             e_end = min(E, e_start + eb)
             batch_cols: list[Tensor] = []
             for e_idx in range(e_start, e_end):
-                gu_e = gu_all[e_idx].to(device=dev, dtype=torch.float32)  # (2I, d)
-                dn_e = dn_all[e_idx].to(device=dev, dtype=torch.float32)  # (d, I)
+                gu_e = dequantize_weight(experts, attr="gate_up_proj", index=(0, e_idx), device=dev, dtype=torch.float32)
+                dn_e = dequantize_weight(experts, attr="down_proj", index=(0, e_idx), device=dev, dtype=torch.float32)
                 wg_e, wu_e = gu_e.chunk(2, dim=0)  # (I, d), (I, d)
                 dn_scaled = dn_e * gf[:, None]  # (d, I)
                 col_norms = dn_scaled.norm(dim=0)  # (I,)
@@ -426,9 +428,9 @@ def scan_dense_anatomy(
         layer = info.layers[l]
         dev = module_device(layer)
         mlp = layer.mlp
-        wg = mlp.gate_proj.weight.detach().to(device=dev, dtype=torch.float32)  # (I, d)
-        wu = mlp.up_proj.weight.detach().to(device=dev, dtype=torch.float32)  # (I, d)
-        wd = mlp.down_proj.weight.detach().to(device=dev, dtype=torch.float32)  # (d, I)
+        wg = dequantize_weight(mlp.gate_proj, device=dev, dtype=torch.float32)  # (I, d)
+        wu = dequantize_weight(mlp.up_proj, device=dev, dtype=torch.float32)  # (I, d)
+        wd = dequantize_weight(mlp.down_proj, device=dev, dtype=torch.float32)  # (d, I)
         gamma_l = pre_mlp_norm_gain(info, l).to(dev)
         gf = gamma_f.to(dev)
         wd_scaled = wd * gf[:, None]
@@ -579,17 +581,20 @@ def inspect_organ_wemg(
             if info.is_moe:
                 spec_scores = atlas.wemg_graft_score[layer_idx]
                 top_e = torch.topk(spec_scores, k=min(4, info.num_experts), largest=True).indices.tolist()
-                dn_all = info.layers[layer_idx].mlp.experts.down_proj.detach()
+                experts_m = info.layers[layer_idx].mlp.experts
                 for e_idx in top_e:
-                    wd_e = dn_all[e_idx].to(device=dev, dtype=torch.float32) * gf[:, None]
+                    wd_e = dequantize_weight(
+                        experts_m, attr="down_proj", index=(0, int(e_idx)), device=dev, dtype=torch.float32
+                    ) * gf[:, None]
                     # Max cosine of dom_vec onto columns of specialist e
                     cos = (F.normalize(wd_e, dim=0).T @ F.normalize(dom_vec, dim=0)).abs().max().item()
                     overlap = max(overlap, float(cos))
             else:
                 spec_scores = atlas.graft_score[layer_idx]
                 top_n = torch.topk(spec_scores, k=min(16, info.intermediate_size), largest=True).indices
-                wd_n = info.layers[layer_idx].mlp.down_proj.weight.detach()[:, top_n.to(info.layers[layer_idx].mlp.down_proj.weight.device)]
-                wd_n = wd_n.to(device=dev, dtype=torch.float32) * gf[:, None]
+                wd_n = dequantize_weight(
+                    info.layers[layer_idx].mlp.down_proj, index=(1, top_n), device=dev, dtype=torch.float32
+                ) * gf[:, None]
                 overlap = float((F.normalize(wd_n, dim=0).T @ F.normalize(dom_vec, dim=0)).abs().max().item())
 
         entry: dict[str, Any] = {
@@ -717,7 +722,7 @@ def verify_safe_rooms_live(
             if layer_idx == layers[0]:
                 tokens[0] += int(indices[keep].shape[0])
 
-        interceptor = RouterInterceptor([layer.mlp.gate for layer in info.layers])
+        interceptor = RouterInterceptor([getattr(layer.mlp, "gate", None) for layer in info.layers])
         interceptor.context = RouterContext(record=on_route)
         interceptor.install()
         try:
@@ -756,7 +761,10 @@ def verify_safe_rooms_live(
                 if act.shape[0] == 0:
                     return
                 gf = gamma_f.to(act.device)
-                nd = (info.layers[layer_idx].mlp.down_proj.weight.detach().to(act.device).float() * gf[:, None]).norm(dim=0)
+                nd = (
+                    dequantize_weight(info.layers[layer_idx].mlp.down_proj, device=act.device, dtype=torch.float32)
+                    * gf[:, None]
+                ).norm(dim=0)
                 drive = (act.abs().mean(dim=0) * nd).cpu()
                 safe_idx = anatomy.safe_neurons(layer_idx, min(sample_count, info.intermediate_size))
                 spec_idx = anatomy.protected_neurons(layer_idx, min(sample_count, info.intermediate_size))
@@ -784,14 +792,20 @@ def measure_dense_live_drive(
     model: nn.Module,
     input_chunks: Sequence[Tensor],
     *,
+    attention_masks: Sequence[Tensor] | None = None,
     layers: Sequence[int] | None = None,
 ) -> Tensor:
     """Measure per-neuron live residual drive `E[|act|] * ||gamma_f * w_down||` across `input_chunks`.
 
-    Catches massive-activation / sink backbone neurons (e.g. GatedDeltaNet outliers in Qwen3.5) that static
-    embedding projection alone cannot observe, to fuse with W-EMG `out_kurtosis` in `DenseAtlas.graft_order()`.
+    When `attention_masks` is provided (matching `input_chunks` 1-to-1 with 1 on real tokens and 0 on padding),
+    padded positions are excluded from token counts and activation sums and RoPE `position_ids` are derived from
+    each mask, making left- or right-padded batches invariant to padding.
     Returns float32 `(L, I)` on CPU.
     """
+    if attention_masks is not None and len(attention_masks) != len(input_chunks):
+        raise ValueError(
+            f"attention_masks length ({len(attention_masks)}) must match input_chunks length ({len(input_chunks)})"
+        )
     info = inspect_backbone(model)
     if info.is_moe:
         raise TypeError("measure_dense_live_drive requires a dense SwiGLU backbone")
@@ -800,6 +814,7 @@ def measure_dense_live_drive(
     gf = final_norm_gain(info)
     acc: dict[int, Tensor] = {}
     counts: dict[int, int] = {l: 0 for l in chosen}
+    active_flat_mask: list[Tensor | None] = [None]
     handles = []
     for l in chosen:
         dev = module_device(info.layers[l])
@@ -808,6 +823,12 @@ def measure_dense_live_drive(
         def make_hook(li: int):
             def pre_hook(_mod: nn.Module, inputs: tuple[Tensor, ...]) -> None:
                 a = inputs[0].detach().float().reshape(-1, I)
+                m = active_flat_mask[0]
+                if m is not None:
+                    valid_rows = m.to(a.device).nonzero(as_tuple=False).squeeze(-1)
+                    if valid_rows.numel() == 0:
+                        return
+                    a = a.index_select(0, valid_rows)
                 acc[li] += a.abs().sum(dim=0).double()
                 counts[li] += int(a.shape[0])
 
@@ -815,17 +836,28 @@ def measure_dense_live_drive(
 
         handles.append(info.layers[l].mlp.down_proj.register_forward_pre_hook(make_hook(l)))
     try:
-        for chunk in input_chunks:
-            dev0 = module_device(info.layers[0])
-            model(input_ids=chunk.to(dev0), use_cache=False)
+        dev0 = module_device(info.layers[0])
+        for idx_c, chunk in enumerate(input_chunks):
+            if attention_masks is not None:
+                mask = attention_masks[idx_c]
+                if tuple(mask.shape) != tuple(chunk.shape):
+                    raise ValueError(f"attention_masks[{idx_c}] shape {tuple(mask.shape)} != chunk shape {tuple(chunk.shape)}")
+                active_flat_mask[0] = mask.reshape(-1).bool()
+                mask_dev = mask.to(dev0)
+                pos_ids = (mask_dev.long().cumsum(dim=-1) - 1).clamp_min(0)
+                model(input_ids=chunk.to(dev0), attention_mask=mask_dev, position_ids=pos_ids, use_cache=False)
+            else:
+                active_flat_mask[0] = None
+                model(input_ids=chunk.to(dev0), use_cache=False)
     finally:
+        active_flat_mask[0] = None
         for h in handles:
             h.remove()
 
     drive = torch.zeros(L, I, dtype=torch.float32)
     for l in chosen:
         dev = module_device(info.layers[l])
-        wd = info.layers[l].mlp.down_proj.weight.detach().to(device=dev, dtype=torch.float32)
+        wd = dequantize_weight(info.layers[l].mlp.down_proj, device=dev, dtype=torch.float32)
         nd = (wd * gf.to(dev)[:, None]).norm(dim=0)
         drive[l] = ((acc[l] / max(counts[l], 1)).float() * nd).cpu()
     return drive
@@ -836,6 +868,7 @@ def measure_moe_live_drive(
     model: nn.Module,
     input_chunks: Sequence[Tensor],
     *,
+    attention_masks: Sequence[Tensor] | None = None,
     layers: Sequence[int] | None = None,
 ) -> dict[str, Any]:
     """Measure per-expert live selection frequency `F_{l,e}` and final-norm-scaled live output drive `D_{l,e}^{live}`.
@@ -844,9 +877,15 @@ def measure_moe_live_drive(
         F_{l,e}        = (1 / N_cal) * sum_t I[g_{l,e}(t) > 0]
         D_{l,e}^{live} = (1 / N_cal) * sum_{t: g>0} g_{l,e}(t) * ||gamma_f * Expert_{l,e}(h_{l,t})||_2
 
+    When `attention_masks` is provided, padding tokens (`mask == 0`) are strictly excluded from `N_cal`, `F_{l,e}`,
+    and `D_{l,e}^{live}`, and RoPE `position_ids` are derived from each mask for left/right-padding invariance.
     Strictly hooks routed `mlp.experts` only (never touches `shared_expert`), accumulating in float64 with
     zero persistent VRAM growth. Returns `{"live_drive": (L, E), "live_freq": (L, E), "tokens": int}`.
     """
+    if attention_masks is not None and len(attention_masks) != len(input_chunks):
+        raise ValueError(
+            f"attention_masks length ({len(attention_masks)}) must match input_chunks length ({len(input_chunks)})"
+        )
     info = inspect_backbone(model)
     if not info.is_moe:
         raise TypeError("measure_moe_live_drive requires a sparse-MoE backbone")
@@ -856,6 +895,7 @@ def measure_moe_live_drive(
     drive_acc: dict[int, Tensor] = {}
     freq_acc: dict[int, Tensor] = {}
     counts: dict[int, int] = {l: 0 for l in chosen}
+    active_flat_mask: list[Tensor | None] = [None]
     handles = []
 
     for l in chosen:
@@ -873,11 +913,18 @@ def measure_moe_live_drive(
                 x_flat = hidden.detach().reshape(-1, hidden.shape[-1])
                 idx = top_k_index.detach().reshape(-1, top_k_index.shape[-1])
                 wts = top_k_weights.detach().reshape(-1, top_k_weights.shape[-1]).float()
+                m = active_flat_mask[0]
+                if m is not None:
+                    valid_rows = m.to(x_flat.device).nonzero(as_tuple=False).squeeze(-1)
+                    if valid_rows.numel() == 0:
+                        return
+                    x_flat = x_flat.index_select(0, valid_rows)
+                    idx = idx.index_select(0, valid_rows.to(idx.device))
+                    wts = wts.index_select(0, valid_rows.to(wts.device))
                 n_tok = int(x_flat.shape[0])
                 counts[li] += n_tok
-                w_gu_all = emod.gate_up_proj.detach()
-                w_d_all = emod.down_proj.detach()
                 act_fn = getattr(emod, "act_fn", F.silu)
+                comp_dt = x_flat.dtype if x_flat.dtype in (torch.float16, torch.bfloat16, torch.float32) else torch.float32
                 # Accumulate frequency & weighted output norm strictly per routed expert
                 for e_idx in idx.unique().tolist():
                     e_int = int(e_idx)
@@ -885,12 +932,14 @@ def measure_moe_live_drive(
                     if hit_row.numel() == 0:
                         continue
                     freq_acc[li][e_int] += float(hit_row.numel())
-                    x_e = x_flat.index_select(0, hit_row).to(dtype=w_gu_all.dtype)
+                    w_gu_e = dequantize_weight(emod, attr="gate_up_proj", index=(0, e_int), device=x_flat.device, dtype=comp_dt)
+                    w_d_e = dequantize_weight(emod, attr="down_proj", index=(0, e_int), device=x_flat.device, dtype=comp_dt)
+                    x_e = x_flat.index_select(0, hit_row).to(dtype=comp_dt)
                     g_e = wts[hit_row, hit_slot]
-                    gu = F.linear(x_e, w_gu_all[e_int])
+                    gu = F.linear(x_e, w_gu_e)
                     gate, up = gu.chunk(2, dim=-1)
                     h_e = act_fn(gate) * up
-                    out_e = F.linear(h_e, w_d_all[e_int]).float()
+                    out_e = F.linear(h_e, w_d_e).float()
                     norms = (out_e * gamma_dev[None, :]).norm(dim=-1)
                     drive_acc[li][e_int] += float((g_e * norms).double().sum().item())
 
@@ -900,9 +949,20 @@ def measure_moe_live_drive(
 
     try:
         dev0 = module_device(info.layers[0])
-        for chunk in input_chunks:
-            model(input_ids=chunk.to(dev0), use_cache=False)
+        for idx_c, chunk in enumerate(input_chunks):
+            if attention_masks is not None:
+                mask = attention_masks[idx_c]
+                if tuple(mask.shape) != tuple(chunk.shape):
+                    raise ValueError(f"attention_masks[{idx_c}] shape {tuple(mask.shape)} != chunk shape {tuple(chunk.shape)}")
+                active_flat_mask[0] = mask.reshape(-1).bool()
+                mask_dev = mask.to(dev0)
+                pos_ids = (mask_dev.long().cumsum(dim=-1) - 1).clamp_min(0)
+                model(input_ids=chunk.to(dev0), attention_mask=mask_dev, position_ids=pos_ids, use_cache=False)
+            else:
+                active_flat_mask[0] = None
+                model(input_ids=chunk.to(dev0), use_cache=False)
     finally:
+        active_flat_mask[0] = None
         for h in handles:
             h.remove()
 
@@ -914,3 +974,52 @@ def measure_moe_live_drive(
         live_freq[l] = (freq_acc[l] / denom).float().cpu()
     tokens = counts[chosen[0]] if chosen else 0
     return {"live_drive": live_drive, "live_freq": live_freq, "tokens": int(tokens)}
+
+
+def build_multidomain_calibration_slate(
+    domain_tokens: Mapping[str, Sequence[int]],
+    *,
+    total_tokens: int = 4096,
+    chunk_len: int = 256,
+) -> list[Tensor]:
+    """Build a balanced multi-domain calibration slate of `(1, chunk_len)` int64 chunks summing to `total_tokens`.
+
+    Eliminates single-language live-calibration blindness (e.g. English-only calibration missing dormant code,
+    Arabic, or math specialists) at identical forward-pass token cost by allocating an equal chunk quota per domain
+    in deterministic round-robin order.
+    """
+    if chunk_len < 1 or total_tokens < chunk_len or total_tokens % chunk_len != 0:
+        raise ValueError(
+            f"total_tokens ({total_tokens}) must be a positive multiple of chunk_len ({chunk_len} >= 1)"
+        )
+    if not domain_tokens:
+        raise ValueError("domain_tokens must contain at least one non-empty domain token sequence")
+    domains = list(domain_tokens.keys())
+    n_chunks = total_tokens // chunk_len
+    base_quota = n_chunks // len(domains)
+    remainder = n_chunks % len(domains)
+
+    per_domain_chunks: dict[str, list[Tensor]] = {}
+    for idx, name in enumerate(domains):
+        quota = base_quota + (1 if idx < remainder else 0)
+        if quota == 0:
+            per_domain_chunks[name] = []
+            continue
+        ids = [int(t) for t in domain_tokens[name]]
+        needed = quota * chunk_len
+        if len(ids) < chunk_len:
+            raise ValueError(f"domain {name!r} has {len(ids)} tokens, need at least chunk_len={chunk_len}")
+        if len(ids) < needed:
+            repeats = (needed + len(ids) - 1) // len(ids)
+            ids = (ids * repeats)[:needed]
+        per_domain_chunks[name] = [
+            torch.tensor([ids[i * chunk_len : (i + 1) * chunk_len]], dtype=torch.long) for i in range(quota)
+        ]
+
+    slate: list[Tensor] = []
+    max_q = max((len(v) for v in per_domain_chunks.values()), default=0)
+    for round_idx in range(max_q):
+        for name in domains:
+            if round_idx < len(per_domain_chunks[name]):
+                slate.append(per_domain_chunks[name][round_idx])
+    return slate

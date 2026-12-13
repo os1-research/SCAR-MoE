@@ -57,7 +57,7 @@ class RouterInterceptor:
     through untouched. The relay never goes through these hooks: it re-implements the MoE block (A1).
     """
 
-    def __init__(self, routers: Sequence[nn.Module]) -> None:
+    def __init__(self, routers: Sequence[nn.Module | None]) -> None:
         self._routers = tuple(routers)
         self._handles: list[RemovableHandle] = []
         self.context: RouterContext | ContextResolver | None = None
@@ -70,7 +70,8 @@ class RouterInterceptor:
         if self._handles:
             raise RuntimeError("router interceptor is already installed")
         for index, router in enumerate(self._routers):
-            self._handles.append(router.register_forward_hook(partial(self._hook, index)))
+            if router is not None:
+                self._handles.append(router.register_forward_hook(partial(self._hook, index)))
 
     def remove(self) -> None:
         for handle in self._handles:

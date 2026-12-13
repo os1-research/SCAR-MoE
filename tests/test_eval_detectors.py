@@ -484,3 +484,47 @@ def test_scores_of_brake_prompts_round_trip_through_a_file(tmp_path):
     with pytest.raises(ValueError, match="1 values for 2 items"):
         save_scores(tmp_path / "bad.jsonl", items, {"entropy": [1.0]})
     assert detectors.ADAPTER_SIGNALS == ("brake_score", "brake_alarm", "decision_u0")
+
+
+def test_seismic_probe_fast_tail_matches_full_and_skips_early_layers():
+    """Upgrade 4b: `mode='fast_tail'` skips `layers[0..inject]` on perturbed passes while matching `mode='full'`."""
+    from conftest import build_olmoe_model, build_qwen35_model
+    from scar_moe.governor import EpistemicGovernor, IDTailCalibrator
+
+    for mdl in (build_model(seed=41), build_olmoe_model(seed=42), build_qwen35_model(seed=43)):
+        prompt = [t % mdl.config.vocab_size for t in PROMPT]
+        full = seismic_probe(mdl, prompt, k=4, eps=0.05, max_batch=2, mode="full")
+
+        layer0 = mdl.model.layers[0].mlp
+        l0_calls = []
+        h = layer0.register_forward_hook(lambda m, a, o: l0_calls.append(1))
+        try:
+            fast = seismic_probe(mdl, prompt, k=4, eps=0.05, max_batch=2, mode="fast_tail")
+        finally:
+            h.remove()
+
+        # Prefix layers 0..inject must only execute ONCE (during clean Pass 1), never on the perturbed micro-batches!
+        assert len(l0_calls) == 1, f"expected 1 call to layers[0].mlp in fast_tail mode, got {len(l0_calls)}"
+        assert count_hooks(mdl) == 0
+        for key in ("angle", "fr", "combo", "theta_in", "entropy", "top_prob", "margin"):
+            assert fast[key] == pytest.approx(full[key], abs=1e-5), f"{type(mdl).__name__} mismatch on {key}"
+        if "gate_fr" in full:
+            assert fast["gate_fr"] == pytest.approx(full["gate_fr"], abs=1e-5)
+
+    # EpistemicGovernor.evaluate_prompt with seismic_mode='fast_tail' also skips redundant clean prefill pass!
+    olmoe = build_olmoe_model(seed=44)
+    p_ol = [t % olmoe.config.vocab_size for t in PROMPT]
+    cal = IDTailCalibrator().fit({"entropy": [1.0, 2.0, 3.0], "combo": [0.05, 0.10, 0.20]})
+    gov = EpistemicGovernor(cal, tau_escalate=0.4, tau_halt=0.9, channels=["entropy", "combo"], seismic_k=4, seismic_max_batch=2)
+
+    l0_gov_calls = []
+    h_gov = olmoe.model.layers[0].mlp.register_forward_hook(lambda m, a, o: l0_gov_calls.append(1))
+    try:
+        dec_fast, raw_fast = gov.evaluate_prompt(olmoe, p_ol, adapter=None, seismic_mode="fast_tail")
+    finally:
+        h_gov.remove()
+    assert len(l0_gov_calls) == 1, f"evaluate_prompt(fast_tail) should run layers[0].mlp only once, got {len(l0_gov_calls)}"
+    dec_full, raw_full = gov.evaluate_prompt(olmoe, p_ol, adapter=None, seismic_mode="full")
+    assert dec_fast.route == dec_full.route
+    assert raw_fast["entropy"] == pytest.approx(raw_full["entropy"], abs=1e-5)
+    assert raw_fast["combo"] == pytest.approx(raw_full["combo"], abs=1e-5)

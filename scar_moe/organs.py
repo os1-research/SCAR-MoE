@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
-from .backbone import inspect_backbone, token_mixing_projections
+from .backbone import dequantize_weight, inspect_backbone, token_mixing_projections
 from .config import OrganSpec
 from .gate import SMALL_INIT_STD
 
@@ -270,13 +270,16 @@ class ExpertLoRA(nn.Module):
     def init_read_null_space(self, experts: nn.Module, generator: torch.Generator | None = None) -> None:
         """Re-initialise `A_gu` inside the null space of the frozen `W_gu[e]` (read-side orthogonality)."""
         for j, expert in enumerate(self.expert_index.tolist()):
-            rows = null_space_rows(experts.gate_up_proj[expert], self.rank, generator)
+            w_gu_e = dequantize_weight(experts, attr="gate_up_proj", index=(0, int(expert)), dtype=torch.float32)
+            rows = null_space_rows(w_gu_e, self.rank, generator)
             self.A_gu[j].copy_(rows.to(self.A_gu) / math.sqrt(3.0))
 
     def expert_output(self, j: int, experts: nn.Module, x: Tensor, expert: int | None = None) -> Tensor:
         """`f_{W+dW}(x) = down'(act(g) * u)` for organ expert `j` (`expert`: its index in the layer)."""
         expert = int(self.expert_index[j]) if expert is None else expert
-        w_gu, w_d = experts.gate_up_proj[expert], experts.down_proj[expert]
+        comp_dtype = x.dtype if x.dtype in (torch.float16, torch.bfloat16, torch.float32) else torch.float32
+        w_gu = dequantize_weight(experts, attr="gate_up_proj", index=(0, expert), device=x.device, dtype=comp_dtype)
+        w_d = dequantize_weight(experts, attr="down_proj", index=(0, expert), device=x.device, dtype=comp_dtype)
         x = x.to(w_gu.dtype)
         gate_up = F.linear(x, w_gu)
         gate_up = gate_up + (self.scale * _low_rank(x, self.A_gu[j], self.B_gu[j])).to(gate_up)
@@ -292,7 +295,9 @@ class ExpertLoRA(nn.Module):
         (eliminates the double-zero deadlock and frozen-expert leakage of `gain=0 * f_{W+dW}`).
         """
         expert = int(self.expert_index[j]) if expert is None else expert
-        w_gu, w_d = experts.gate_up_proj[expert], experts.down_proj[expert]
+        comp_dtype = x.dtype if x.dtype in (torch.float16, torch.bfloat16, torch.float32) else torch.float32
+        w_gu = dequantize_weight(experts, attr="gate_up_proj", index=(0, expert), device=x.device, dtype=comp_dtype)
+        w_d = dequantize_weight(experts, attr="down_proj", index=(0, expert), device=x.device, dtype=comp_dtype)
         x = x.to(w_gu.dtype)
         base_gu = F.linear(x, w_gu)
         base_h = _gate(experts, base_gu)
@@ -347,12 +352,14 @@ class VirtualExpertBank(nn.Module):
     def is_silent(self) -> bool:
         return self.mode == "delta" and self.lora.is_silent
 
-    def forward(self, mlp: nn.Module, x: Tensor) -> tuple[Tensor, Tensor]:
+    def forward(self, mlp: nn.Module, x: Tensor, router_bias: Tensor | None = None) -> tuple[Tensor, Tensor]:
         """`sum_e g_e f_e(x)` as float32 `(n, d)` and the selected expert indices `(n, k)`."""
         index = self.lora.expert_index
-        base_rows = mlp.gate.weight.index_select(0, index.to(mlp.gate.weight.device))
-        weight = base_rows.to(self.router_delta) + self.router_delta
+        base_rows = dequantize_weight(mlp.gate, index=(0, index), device=self.router_delta.device, dtype=self.router_delta.dtype)
+        weight = base_rows + self.router_delta
         logits = F.linear(x.to(weight), weight)
+        if router_bias is not None:
+            logits = logits + router_bias.to(logits)
         top, slots = torch.topk(logits, self.top_k, dim=-1)
         weights = F.softmax(top, dim=-1)
         out = torch.zeros(x.shape, dtype=torch.float32, device=x.device)
@@ -385,11 +392,15 @@ class OrganLayer(nn.Module):
         alpha: float,
         top_k: int,
         mode: str = "additive",
+        router_bias: bool = False,
     ) -> None:
         super().__init__()
         self.mode = mode
         self.bank = VirtualExpertBank(expert_index, hidden_size, intermediate_size, rank, alpha, top_k, mode=mode)
         self.gain = nn.Parameter(torch.ones(()) if mode == "delta" else torch.zeros(()))
+        self.router_gate_bias: nn.Parameter | None = (
+            nn.Parameter(torch.zeros(self.bank.lora.num_experts)) if router_bias else None
+        )
 
     @property
     def expert_index(self) -> Tensor:
@@ -406,7 +417,7 @@ class OrganLayer(nn.Module):
 
     def forward(self, mlp: nn.Module, x: Tensor) -> Tensor:
         """`s_m * sum_e g_e f_e(x)`, float32 `(n, d)`."""
-        out, _ = self.bank(mlp, x)
+        out, _ = self.bank(mlp, x, router_bias=self.router_gate_bias)
         return self.gain.to(out.device) * out
 
 
@@ -429,7 +440,14 @@ class DomainOrgan(nn.Module):
         self.layers = nn.ModuleDict(
             {
                 str(layer): OrganLayer(
-                    index, hidden_size, intermediate_size, spec.rank, spec.alpha, spec.top_k, mode=bank_mode
+                    index,
+                    hidden_size,
+                    intermediate_size,
+                    spec.rank,
+                    spec.alpha,
+                    spec.top_k,
+                    mode=bank_mode,
+                    router_bias=bool(spec.router_bias),
                 )
                 for layer, index in sorted(expert_sets.items())
             }
@@ -776,23 +794,34 @@ class DenseSubspaceLoRA(nn.Module):
 
     @torch.no_grad()
     def init_read_null_space(self, mlp: nn.Module, generator: torch.Generator | None = None) -> None:
-        idx = self.neuron_index.to(mlp.gate_proj.weight.device)
-        w_gu = torch.cat([mlp.gate_proj.weight.index_select(0, idx), mlp.up_proj.weight.index_select(0, idx)], dim=0)
+        idx = self.neuron_index
+        w_g = dequantize_weight(mlp.gate_proj, index=(0, idx), dtype=torch.float32)
+        w_u = dequantize_weight(mlp.up_proj, index=(0, idx), dtype=torch.float32)
+        w_gu = torch.cat([w_g, w_u], dim=0)
         rows = null_space_rows(w_gu, self.rank, generator)
         self.A_gu.copy_(rows.to(self.A_gu) / math.sqrt(3.0))
 
-    def _base_slices(self, mlp: nn.Module) -> tuple[Tensor, Tensor, Tensor]:
+    def _base_slices(self, mlp: nn.Module, dtype: torch.dtype | None = None) -> tuple[Tensor, Tensor, Tensor]:
         dev = mlp.gate_proj.weight.device
-        idx = self.neuron_index.to(dev)
+        idx = self.neuron_index
+        dt = (
+            dtype
+            if dtype in (torch.float16, torch.bfloat16, torch.float32)
+            else (
+                mlp.gate_proj.weight.dtype
+                if mlp.gate_proj.weight.dtype in (torch.float16, torch.bfloat16, torch.float32)
+                else torch.float32
+            )
+        )
         return (
-            mlp.gate_proj.weight.index_select(0, idx),
-            mlp.up_proj.weight.index_select(0, idx),
-            mlp.down_proj.weight.index_select(1, idx),
+            dequantize_weight(mlp.gate_proj, index=(0, idx), device=dev, dtype=dt),
+            dequantize_weight(mlp.up_proj, index=(0, idx), device=dev, dtype=dt),
+            dequantize_weight(mlp.down_proj, index=(1, idx), device=dev, dtype=dt),
         )
 
     def subspace_delta(self, mlp: nn.Module, x: Tensor) -> Tensor:
         """Exact residual delta `f_{W+dW, S}(x) - f_{W, S}(x)`, float32 `(n, d)`."""
-        w_g, w_u, w_d = self._base_slices(mlp)
+        w_g, w_u, w_d = self._base_slices(mlp, dtype=x.dtype)
         x_t = x.to(device=w_g.device, dtype=w_g.dtype)
         base_g = F.linear(x_t, w_g)
         base_u = F.linear(x_t, w_u)
@@ -806,7 +835,7 @@ class DenseSubspaceLoRA(nn.Module):
 
     def subspace_output(self, mlp: nn.Module, x: Tensor) -> Tensor:
         """Full output `f_{W+dW, S}(x)` over neurons `S` (used by `DenseFalsifierLayer`), float32 `(n, d)`."""
-        w_g, w_u, w_d = self._base_slices(mlp)
+        w_g, w_u, w_d = self._base_slices(mlp, dtype=x.dtype)
         x_t = x.to(device=w_g.device, dtype=w_g.dtype)
         base_g = F.linear(x_t, w_g)
         base_u = F.linear(x_t, w_u)
@@ -1049,15 +1078,17 @@ def ortho_loss(organ_layers: Mapping[int, Sequence[Any]], modules: Mapping[int, 
         for lora in loras:
             if isinstance(lora, ExpertLoRA):
                 for j, expert in enumerate(lora.expert_index.tolist()):
-                    w = base.gate_up_proj[expert].detach().to(lora.A_gu)
+                    w = dequantize_weight(
+                        base, attr="gate_up_proj", index=(0, int(expert)), device=lora.A_gu.device, dtype=lora.A_gu.dtype
+                    )
                     a = lora.A_gu[j]
                     overlap = (a @ w.T).pow(2).sum()
                     add(overlap / (a.pow(2).sum().clamp_min(1e-12) * w.pow(2).sum().clamp_min(1e-12)))
             else:
-                idx = lora.neuron_index.to(base.gate_proj.weight.device)
-                w = torch.cat(
-                    [base.gate_proj.weight.index_select(0, idx), base.up_proj.weight.index_select(0, idx)], dim=0
-                ).detach().to(lora.A_gu)
+                idx = lora.neuron_index
+                w_g = dequantize_weight(base.gate_proj, index=(0, idx), device=lora.A_gu.device, dtype=lora.A_gu.dtype)
+                w_u = dequantize_weight(base.up_proj, index=(0, idx), device=lora.A_gu.device, dtype=lora.A_gu.dtype)
+                w = torch.cat([w_g, w_u], dim=0)
                 a = lora.A_gu
                 overlap = (a @ w.T).pow(2).sum()
                 add(overlap / (a.pow(2).sum().clamp_min(1e-12) * w.pow(2).sum().clamp_min(1e-12)))

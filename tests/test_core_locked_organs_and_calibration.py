@@ -352,3 +352,143 @@ def test_enable_bridge_false_default_allocates_zero_bridge_params():
         out = logits_of(model, ids)
     assert torch.isfinite(out).all()
     scar.detach()
+
+
+@pytest.mark.parametrize(
+    "builder,zone,organ_kw",
+    [
+        (build_qwen35_model, {"l_start": 2, "l_fork": 3, "l_end": 4}, {"neurons_per_layer": 12}),
+        (build_olmoe_model, {"l_start": 2, "l_fork": 3, "l_end": 4}, {"experts_per_layer": 2, "top_k": 1}),
+    ],
+    ids=["qwen35_dense", "olmoe_moe"],
+)
+def test_multi_organ_composition_session_and_selective_locking(builder, zone, organ_kw):
+    """Upgrade 3a: simultaneous multi-organ `core=logic+code` composition with exact I5 selective locking."""
+    model = builder(seed=21)
+    ids = make_ids(batch=2, length=8, seed=22) % 250
+    base = logits_of(model, ids)
+
+    cfg = ScarConfig.for_model(model, **zone, organ_mode="aim_wemg_delta")
+    scar = ScarMoE.attach(model, cfg)
+    scar.scan_wemg(vocab_chunk=128)
+    org_logic = scar.add_organ("org_logic", "logic", rank=4, alpha=8.0, aim_rank=2, aim_alpha=4.0, **organ_kw)
+    org_code = scar.add_organ("org_code", "code", rank=4, alpha=8.0, aim_rank=2, aim_alpha=4.0, **organ_kw)
+    org_chat = scar.add_organ("org_chat", "chat", rank=4, alpha=8.0, aim_rank=2, aim_alpha=4.0, **organ_kw)
+
+    gen = torch.Generator().manual_seed(99)
+    with torch.no_grad():
+        for org in (org_logic, org_code, org_chat):
+            for l_idx in org.aim.layer_indices():
+                for p in org.aim.layer(l_idx).B.values():
+                    p.normal_(0.0, 0.08, generator=gen)
+            for l_idx in org.layer_indices():
+                lora = org.layer(l_idx).bank.lora if scar.info.is_moe else org.layer(l_idx).lora
+                lora.B_gu.normal_(0.0, 0.08, generator=gen)
+                lora.B_d.normal_(0.0, 0.08, generator=gen)
+
+    with scar.session("core=logic", force_relay_mask=False):
+        out_logic = logits_of(model, ids)
+    with scar.session("core=code", force_relay_mask=False):
+        out_code = logits_of(model, ids)
+    with scar.session("core=logic+code", force_relay_mask=False):
+        out_both = logits_of(model, ids)
+
+    assert not torch.equal(out_both, base)
+    assert not torch.equal(out_both, out_logic)
+    assert not torch.equal(out_both, out_code)
+
+    # Selective lock of `org_code` inside `core=logic+code` must equal `core=logic` bit-for-bit!
+    with scar.session("core=logic+code", organs_off=["org_code"], force_relay_mask=False):
+        out_code_locked = logits_of(model, ids)
+    assert torch.equal(out_code_locked, out_logic)
+
+    # Locking both active organs restores exact bitwise 0.0000 base output!
+    with scar.session("core=logic+code", organs_off=["org_logic", "org_code"], force_relay_mask=False):
+        out_both_locked = logits_of(model, ids)
+    assert torch.equal(out_both_locked, base)
+
+    for bad_mode in ("core=logic+", "core=+code", "core=logic+logic", "core=logic+klingon"):
+        with pytest.raises(ValueError):
+            with scar.session(bad_mode):
+                pass
+    scar.detach()
+
+
+def test_co_locked_router_gate_bias_and_fold_router_roundtrip(tmp_path):
+    """Upgrade 3b: co-locked base-router gate bias (`router_bias=True`), I5=0 lock, I/O roundtrip, and `fold_router`."""
+    model = build_olmoe_model(seed=23)
+    ids = make_ids(batch=2, length=8, seed=24) % 250
+    base = logits_of(model, ids)
+
+    cfg = ScarConfig.for_model(model, l_start=2, l_fork=3, l_end=4, organ_mode="delta")
+    scar = ScarMoE.attach(model, cfg)
+    scar.scan_wemg(vocab_chunk=128)
+    organ = scar.add_organ(
+        "steered", "logic", rank=4, alpha=8.0, experts_per_layer=2, top_k=2, router_bias=True
+    )
+    assert organ.spec.router_bias is True
+    for l_idx in organ.layer_indices():
+        assert organ.layer(l_idx).router_gate_bias is not None
+        assert organ.layer(l_idx).router_gate_bias.shape == (2,)
+
+    # Step-0 exact identity (I2): zero router_gate_bias + zero B_gu/B_d leaves routing & logits untouched
+    with scar.session("core=logic", force_relay_mask=False):
+        assert torch.equal(logits_of(model, ids), base)
+
+    # Positive router_gate_bias steers the base MoE router directly into the organ's safe-room slots even when B=0!
+    with torch.no_grad():
+        for l_idx in organ.layer_indices():
+            organ.layer(l_idx).router_gate_bias.copy_(torch.tensor([3.5, 2.0]))
+    with scar.session("core=logic", force_relay_mask=False):
+        steered_router_only = logits_of(model, ids)
+    assert not torch.equal(steered_router_only, base), "router_gate_bias must steer base MoE router into safe rooms"
+
+    # Train organ for 2 steps so B_gu, B_d, router_delta, and router_gate_bias all move
+    scar.train()
+    scar.set_trainable("organ:steered")
+    opt = torch.optim.Adam([p for p in scar.parameters() if p.requires_grad], lr=3e-2)
+    for _ in range(2):
+        opt.zero_grad()
+        with scar.session("core=logic", force_relay_mask=False):
+            model(input_ids=ids, labels=ids).loss.backward()
+        opt.step()
+    scar.eval()
+
+    with scar.session("core=logic", force_relay_mask=False):
+        active = logits_of(model, ids)
+    assert not torch.equal(active, base)
+
+    # Co-locked I5 guarantee: locking organ shuts off BOTH router_gate_bias and bank delta -> exact 0.0000 base!
+    scar.set_organ_locked("steered", True)
+    with scar.session("core=logic", force_relay_mask=False):
+        locked = logits_of(model, ids)
+    assert torch.equal(locked, base)
+    scar.set_organ_locked("steered", False)
+
+    # Package & standalone organ file roundtrip preserves router_bias and exact outputs
+    pkg = tmp_path / "pkg_router_bias"
+    organ_path = scar.save_organ("steered", tmp_path / "organ_steered.safetensors")
+    scar.save_pretrained(pkg)
+    scar.detach()
+
+    loaded = ScarMoE.from_pretrained(model, pkg)
+    assert loaded.organs["steered"].spec.router_bias is True
+    with loaded.session("core=logic", force_relay_mask=False):
+        assert torch.equal(logits_of(model, ids), active)
+
+    loaded.remove_organ("steered")
+    loaded.mount_organ(organ_path)
+    with loaded.session("core=logic", force_relay_mask=False):
+        assert torch.equal(logits_of(model, ids), active)
+
+    # Router-aware folding (`fold_router=True`) folds router_delta into mlp.gate.weight[S_l] and unmerges cleanly
+    with torch.no_grad():
+        for l_idx in loaded.organs["steered"].layer_indices():
+            loaded.organs["steered"].layer(l_idx).bank.router_delta.normal_(0.0, 0.5)
+    backups = loaded.merge_graft_deltas(organs=["steered"], fold_router=True, detach=True)
+    assert count_hooks(model) == 0
+    assert any("gate.weight" in k for k in backups)
+    folded_out = logits_of(model, ids)
+    assert not torch.equal(folded_out, base)
+    loaded.unmerge_graft_deltas(backups)
+    assert torch.equal(logits_of(model, ids), base)

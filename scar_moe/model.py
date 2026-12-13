@@ -87,6 +87,7 @@ class _Session:
 
     mode: str
     domain: int | None = None
+    domains: tuple[int, ...] | None = None
     force: bool | Tensor | None = None
     soft: bool | None = None
     ablate: frozenset[str] = frozenset()
@@ -103,9 +104,10 @@ class _Session:
 class _DomainWeights:
     """Domain weights of the rows of one router / MoE-block call."""
 
-    probs: Tensor  # (C,) one-hot in explicit mode, (n, C) posterior otherwise: drives the masks
+    probs: Tensor  # (C,) one-hot / mixture in explicit mode, (n, C) posterior otherwise: drives the masks
     organ: Tensor | None  # (n, C) per-row organ weights; None in explicit mode (0 / 1 by domain index)
     explicit: int | None
+    explicit_domains: tuple[int, ...] | None = None
 
 
 @dataclass
@@ -329,7 +331,9 @@ class ScarMoE(nn.Module):
                 self._build_organ(spec, generator, null_space)
             self.aim: AimOrgan | None = self._build_aim()
 
-        self._interceptor = RouterInterceptor([layer.mlp.gate for layer in info.layers]) if info.is_moe else None
+        self._interceptor = (
+            RouterInterceptor([getattr(layer.mlp, "gate", None) for layer in info.layers]) if info.is_moe else None
+        )
         self._relay = LatentRelay(
             info.layers,
             (config.l_start, config.l_fork, config.l_end),
@@ -536,7 +540,21 @@ class ScarMoE(nn.Module):
         domain = tagged if tagged is not None else domain
         if name == "core" and domain is None:
             raise ValueError("control mode 'core' needs a domain, e.g. session(mode='core=logic')")
-        index = self.config.domain_index(domain) if domain is not None else None
+        if domain is not None:
+            if "+" in domain:
+                parts = [part.strip() for part in domain.split("+")]
+                if any(not part for part in parts) or len(set(parts)) != len(parts):
+                    raise ValueError(
+                        f"invalid multi-domain specification {domain!r}; expected distinct '+'-joined domains"
+                    )
+                domain_indices: tuple[int, ...] | None = tuple(self.config.domain_index(part) for part in parts)
+                index: int | None = domain_indices[0]
+            else:
+                index = self.config.domain_index(domain)
+                domain_indices = (index,)
+        else:
+            index = None
+            domain_indices = None
         ablations = frozenset([ablate] if isinstance(ablate, str) else ablate)
         if ablations - ABLATIONS:
             raise ValueError(f"unknown ablations {sorted(ablations - ABLATIONS)}; choose from {sorted(ABLATIONS)}")
@@ -577,8 +595,8 @@ class ScarMoE(nn.Module):
         if unmounted:
             raise ValueError(f"organs_off names organs that are not mounted: {unmounted}; mounted: {list(self.organs)}")
         return _Session(
-            name, index, force_relay_mask, soft, ablations, debug, attention_mask, window, decision_mask,
-            bool(brake_force), locked, decision_once,
+            name, index, domain_indices, force_relay_mask, soft, ablations, debug, attention_mask, window,
+            decision_mask, bool(brake_force), locked, decision_once,
         )
 
     @contextmanager
@@ -1079,6 +1097,7 @@ class ScarMoE(nn.Module):
         aim_alpha: float = 0.0,
         aim_layers: Sequence[int] | None = None,
         aim_targets: Sequence[str] | None = None,
+        router_bias: bool = False,
         null_space_init: bool | None = None,
     ) -> DomainOrgan | DenseDomainOrgan:
         """Mount a new domain organ (identity at init) on rooms disjoint from every other organ.
@@ -1110,6 +1129,7 @@ class ScarMoE(nn.Module):
             aim_alpha=aim_alpha,
             aim_layers=None if aim_layers is None else list(aim_layers),
             aim_targets=None if aim_targets is None else list(aim_targets),
+            router_bias=bool(router_bias),
         )
         spec.validate(self.config)
         if rank > min(self._info.hidden_size, self._info.intermediate_size):
@@ -1167,10 +1187,14 @@ class ScarMoE(nn.Module):
     def _active_param_cost(self) -> ActiveParamCost:
         info, layers, top_k = self._info, self._info.layers, self.config.top_k
         if info.is_moe:
-            experts = layers[0].mlp.experts
+            moe_ref = next(layer for layer in layers if getattr(layer.mlp, "experts", None) is not None)
+            experts = moe_ref.mlp.experts
             expert = float(experts.gate_up_proj[0].numel() + experts.down_proj[0].numel())
             base = 0.0
             for layer in layers:
+                if getattr(layer.mlp, "experts", None) is None:
+                    base += sum(p.numel() for n, p in layer.named_parameters() if "ple_embedding" not in n)
+                    continue
                 fixed = sum(
                     p.numel()
                     for n, p in layer.named_parameters()
@@ -1418,22 +1442,25 @@ class ScarMoE(nn.Module):
         relay: bool = False,
     ) -> _DomainWeights | None:
         """Domain weights for the rows of a call at `layer_idx` (`None` when the layer is not adapted)."""
-        explicit = state.session.domain
-        if explicit is not None:
+        explicit_domains = state.session.domains
+        if explicit_domains is not None:
             if state.explicit is None:
-                onehot = F.one_hot(torch.tensor(explicit), self.config.num_domains).float()
-                state.explicit = onehot.to(self._anchor)
-            return _DomainWeights(state.explicit, None, explicit)
+                vec = torch.zeros(self.config.num_domains, dtype=torch.float32, device=self._anchor)
+                share = 1.0 / float(len(explicit_domains))
+                for d_idx in explicit_domains:
+                    vec[d_idx] = share
+                state.explicit = vec
+            return _DomainWeights(state.explicit, None, state.session.domain, explicit_domains)
         if layer_idx < self.config.l_start or state.probs is None:
             return None  # auto mode: the posterior only exists from l_start on
         if relay:
             probs, organ = state.gated_probs, state.gated_organ_probs
             if local_rows is not None:
                 probs, organ = probs.index_select(0, local_rows), organ.index_select(0, local_rows)
-            return _DomainWeights(probs, organ, None)
+            return _DomainWeights(probs, organ, None, None)
         if rows is not None and rows != state.probs.shape[0]:
             return None  # not a call of the forward this state belongs to
-        return _DomainWeights(state.probs, state.organ_probs, None)
+        return _DomainWeights(state.probs, state.organ_probs, None, None)
 
     def _layer_mask(self, state: _ForwardState, layer_idx: int) -> Tensor | None:
         if layer_idx not in state.masks:
@@ -1452,6 +1479,62 @@ class ScarMoE(nn.Module):
         limit = self.config.mask_max
         return torch.clamp(weights.probs.to(mask) @ mask, -limit, limit)
 
+    def _organ_router_bias(
+        self, state: _ForwardState, layer_idx: int, weights: _DomainWeights | None
+    ) -> Tensor | None:
+        """Co-locked additive logit bias on base MoE router safe-room slots `S_l` (exact 0.0 when locked)."""
+        if not self._info.is_moe or weights is None or "organs" in state.ablate or state.session.mode == "fast":
+            return None
+        organs = self._organ_layers.get(layer_idx)
+        if not organs:
+            return None
+        limit = self.config.mask_max
+        grad_on = torch.is_grad_enabled()
+        num_experts = self.config.num_experts
+        total: Tensor | None = None
+        for organ in organs:
+            if organ.name in state.locked:
+                continue
+            ol = organ.layer(layer_idx)
+            if ol is None or ol.router_gate_bias is None:
+                continue
+            rb = ol.router_gate_bias
+            if not (rb.requires_grad and grad_on) and not bool(rb.any()):
+                continue
+            clamped = torch.clamp(rb.float(), -limit, limit)
+            idx = ol.expert_index.to(clamped.device)
+            if weights.explicit_domains is not None:
+                if organ.domain_index not in weights.explicit_domains:
+                    continue
+                vec = torch.zeros(num_experts, dtype=torch.float32, device=clamped.device)
+                vec = vec.index_add(0, idx, clamped)
+                total = vec if total is None else total + vec.to(total.device)
+            elif weights.explicit is not None:
+                if weights.explicit != organ.domain_index:
+                    continue
+                vec = torch.zeros(num_experts, dtype=torch.float32, device=clamped.device)
+                vec = vec.index_add(0, idx, clamped)
+                total = vec if total is None else total + vec.to(total.device)
+            else:
+                w = weights.organ[:, organ.domain_index].to(clamped.device).float()
+                if not (rb.requires_grad and grad_on) and not bool((w > 0).any()):
+                    continue
+                mat = torch.zeros((w.shape[0], num_experts), dtype=torch.float32, device=clamped.device)
+                mat = mat.index_add(1, idx, w.unsqueeze(-1) * clamped.unsqueeze(0))
+                total = mat if total is None else total + mat.to(total.device)
+        return total
+
+    def _effective_router_bias(
+        self, state: _ForwardState, layer_idx: int, weights: _DomainWeights | None
+    ) -> Tensor | None:
+        m_bias = self._mask_bias(state, layer_idx, weights)
+        o_bias = self._organ_router_bias(state, layer_idx, weights)
+        if m_bias is None:
+            return o_bias
+        if o_bias is None:
+            return m_bias
+        return m_bias + o_bias.to(m_bias.device)
+
     def _organ_delta(
         self, state: _ForwardState, layer_idx: int, mlp: nn.Module, x: Tensor, weights: _DomainWeights | None
     ) -> tuple[Tensor | None, int]:
@@ -1465,8 +1548,10 @@ class ScarMoE(nn.Module):
         for organ in organs:
             if organ.name in state.locked:
                 continue  # locked: neither evaluated nor counted, as if it were not mounted
-            if weights.explicit is not None:
-                weight: float | Tensor = 1.0 if weights.explicit == organ.domain_index else 0.0
+            if weights.explicit_domains is not None:
+                weight: float | Tensor = 1.0 if organ.domain_index in weights.explicit_domains else 0.0
+            elif weights.explicit is not None:
+                weight = 1.0 if weights.explicit == organ.domain_index else 0.0
             else:
                 weight = weights.organ[:, organ.domain_index]
             part = organ.contribution(layer_idx, mlp, x, weight)
@@ -1486,7 +1571,9 @@ class ScarMoE(nn.Module):
         if not self._info.is_moe:
             return None
         state = self._state
-        return self._mask_bias(state, layer_idx, self._weights(state, layer_idx, local_rows=local_rows, relay=True))
+        return self._effective_router_bias(
+            state, layer_idx, self._weights(state, layer_idx, local_rows=local_rows, relay=True)
+        )
 
     def relay_organs(
         self, layer_idx: int, mlp: nn.Module, mixed: Tensor, local_rows: Tensor | None
@@ -1500,7 +1587,7 @@ class ScarMoE(nn.Module):
         state = self._live_state()
         if state is None:
             return None
-        bias = self._mask_bias(state, layer_idx, self._weights(state, layer_idx, rows=logits.shape[0]))
+        bias = self._effective_router_bias(state, layer_idx, self._weights(state, layer_idx, rows=logits.shape[0]))
         capture = state.capture
         record = None
         in_zone = self.config.l_start <= layer_idx <= self.config.l_end
@@ -1612,6 +1699,7 @@ class ScarMoE(nn.Module):
         organs: Iterable[str] | None = None,
         *,
         include_aim: bool = False,
+        fold_router: bool = False,
     ) -> dict[str, Tensor]:
         """Export mounted domain organs (in W-EMG Safe Rooms) as mergeable base weight deltas (zero hook overhead).
 
@@ -1657,6 +1745,13 @@ class ScarMoE(nn.Module):
                         for expert_idx, (dw_gu, dw_d) in per_expert.items():
                             deltas[key_gu][expert_idx].add_(dw_gu.float().cpu())
                             deltas[key_d][expert_idx].add_(dw_d.float().cpu() * scale_d)
+                        if fold_router and bool(ol.bank.router_delta.any()):
+                            key_gate = f"{names[id(mlp.gate)]}.weight"
+                            if key_gate not in deltas:
+                                deltas[key_gate] = torch.zeros(tuple(mlp.gate.weight.shape), dtype=torch.float32)
+                            deltas[key_gate].index_add_(
+                                0, ol.expert_index.detach().cpu().long(), ol.bank.router_delta.detach().float().cpu()
+                            )
                     else:
                         ol = organ.layer(layer_idx)
                         dw_g, dw_u, dw_d = ol.lora.weight_deltas(self._info.intermediate_size)
@@ -1683,6 +1778,7 @@ class ScarMoE(nn.Module):
         include_aim: bool = False,
         detach: bool = True,
         merge_scope: str = "all",
+        fold_router: bool = False,
         warn_moe_routing: bool = True,
     ) -> dict[str, Any]:
         """Fold mounted domain organs (and optional global Aim) directly into base weights in-place (0 hooks).
@@ -1707,7 +1803,7 @@ class ScarMoE(nn.Module):
         if unknown:
             raise KeyError(f"unknown organ(s) {unknown}; mounted: {sorted(self.organs)}")
 
-        if self._info.is_moe and merge_scope == "all" and selected and warn_moe_routing:
+        if self._info.is_moe and merge_scope == "all" and selected and warn_moe_routing and not fold_router:
             warnings.warn(
                 "Folding MoE side-bank organ deltas directly into dormant expert slots without modifying "
                 "base router weights converts active `core=<domain>` routing into base-router-gated routing. "
@@ -1765,6 +1861,12 @@ class ScarMoE(nn.Module):
                             for expert_idx, (dw_gu, dw_d) in per_expert.items():
                                 p_gu[expert_idx].add_(dw_gu.to(p_gu))
                                 p_d[expert_idx].add_((dw_d * scale_d).to(p_d))
+                            if fold_router and bool(ol.bank.router_delta.any()):
+                                key_gate = f"{names[id(mlp.gate)]}.weight"
+                                backup_slice(key_gate, 0, ol.expert_index)
+                                p_gate = params[key_gate].data
+                                idx_gate = ol.expert_index.to(p_gate.device)
+                                p_gate.index_add_(0, idx_gate, ol.bank.router_delta.detach().to(p_gate))
                         else:
                             ol = organ.layer(layer_idx)
                             idx = ol.neuron_index
@@ -1827,6 +1929,15 @@ class ScarMoE(nn.Module):
         weights = self._weights(state, layer_idx, rows=rows_total)
         if weights is None:
             return None
+        if weights.explicit_domains is not None:
+            if organ.domain_index not in weights.explicit_domains:
+                return None
+            aim_layer = organ.aim.layer(layer_idx)
+            if aim_layer is None or aim_layer.is_silent(proj_name):
+                return None
+            hidden = args[0]
+            delta = aim_layer.delta(proj_name, hidden.reshape(-1, hidden.shape[-1]))
+            return output + delta.to(output).view_as(output)
         if weights.explicit is not None:
             if weights.explicit != organ.domain_index:
                 return None
@@ -1956,6 +2067,7 @@ class ScarMoE(nn.Module):
             brake_pool=cfg.brake_pool,
             brake_action=cfg.brake_action,
             critic_scope=cfg.critic_scope,
+            convergence_tol=cfg.convergence_tol,
             telemetry=cfg.telemetry,
             trace=session.debug,
         )

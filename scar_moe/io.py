@@ -246,6 +246,7 @@ def load_organ(scar: ScarMoE, path: str | Path, name: str | None = None) -> Doma
         aim_alpha=spec.aim_alpha,
         aim_layers=spec.aim_layers,
         aim_targets=spec.aim_targets,
+        router_bias=spec.router_bias,
         null_space_init=False,
     )
     try:

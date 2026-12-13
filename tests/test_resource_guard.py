@@ -42,10 +42,13 @@ def test_gb10_guard_enforces_5pct_of_available_memory_and_disk(tmp_path):
         with pytest.raises(CleanAbort):
             guard.check_disk_for(int(0.96 * guard.disk_avail_0_bytes), tag="too_big_disk")
 
-        # Rootless posix_fadvise page-cache eviction works cleanly without sudo
+        # Rootless posix_fadvise page-cache eviction works cleanly without sudo (0 on platforms without posix_fadvise)
+        import os
+
         dummy = tmp_path / "dummy.bin"
         dummy.write_bytes(b"\x00" * 4096)
-        assert guard.evict_file_page_cache([dummy]) == 1
+        expected_evicted = 1 if hasattr(os, "posix_fadvise") else 0
+        assert guard.evict_file_page_cache([dummy]) == expected_evicted
 
         hb = guard.step_heartbeat("unit_test")
         assert hb["mem_avail_gib"] > 0 and hb["disk_avail_gib"] > 0

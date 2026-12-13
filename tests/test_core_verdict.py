@@ -373,3 +373,52 @@ def attach_again(scar, model, ids):
     with clone.session("auto", force_relay_mask=True, debug=True), torch.no_grad():
         model(input_ids=ids)
     return clone.last_trace.committed
+
+
+def test_adaptive_uncertainty_commit_and_convergence_early_halting(model, ids):
+    """Adaptive uncertainty commit suppresses 1-hop overshoot and convergence_tol halts settled multi-cycle rows early."""
+    from scar_moe import ScarConfig, ScarMoE
+    from scar_moe.verdict import VERDICT_CONSENSUS, commit
+
+    # 1. Unit check on commit_weighting='adaptive_uncertainty':
+    h0 = torch.ones(2, 16)
+    fused = torch.full((2, 16), 3.0)
+    u0 = torch.tensor([0.80, 0.80], requires_grad=True)  # Governor escalated both prompts at Token 0
+    u_final = torch.tensor([0.02, 0.75], requires_grad=True)  # Row 0 settled (1-hop), Row 1 genuinely deep
+    rho = torch.tensor(0.8, requires_grad=True)
+    brake = torch.zeros(2, 16)
+
+    committed = commit(h0, fused, u0, rho, brake, weighting="adaptive_uncertainty", u_final=u_final)
+    st_committed = commit(h0, fused, u0.detach(), rho.detach(), brake, weighting="straight_through")
+    drift_row0 = float((committed[0] - h0[0]).detach().abs().max())
+    drift_row1 = float((committed[1] - h0[1]).detach().abs().max())
+    st_drift = float((st_committed[0] - h0[0]).abs().max())
+    assert drift_row0 < 0.10 * st_drift, "settled low-u_final row must suppress relay overshoot"
+    assert abs(drift_row1 - st_drift) <= 1e-5 * max(st_drift, 1.0), "high-uncertainty row must commit full rho"
+    committed.sum().backward()
+    assert rho.grad is not None and u_final.grad is not None
+
+    # 2. End-to-end LatentRelay convergence_tol early halting on settled proposals:
+
+    cfg = ScarConfig.for_model(
+        model,
+        l_start=3,
+        l_fork=5,
+        l_end=6,
+        t_max=3,
+        t_min=1,
+        commit_weighting="adaptive_uncertainty",
+        convergence_tol=0.05,
+    )
+    scar = ScarMoE.attach(model, cfg)
+    with torch.no_grad():
+        # Force exit_probe high (so exit_probe alone would NEVER halt before t_max=3),
+        # while the silent/identity relay proposals converge immediately at cycle 1 (`||p_1 - h_end0|| == 0 <= 0.05`)!
+        scar.exit_probe.weight.zero_()
+        scar.exit_probe.bias.fill_(5.0)
+        scar.rho.fill_(0.5)
+    with scar.session("auto", force_relay_mask=True):
+        _ = logits_of(model, ids)
+    assert int(scar.last_outputs.cycles.max().item()) == 1, "converged rows must halt at cycle 1 instead of t_max=3"
+    assert (scar.last_outputs.verdict == VERDICT_CONSENSUS).all()
+    scar.detach()

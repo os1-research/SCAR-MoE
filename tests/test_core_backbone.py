@@ -57,6 +57,16 @@ def test_inspect_backbone_geometry(model):
     assert ple_layers(info) == [1] and experts_backend(info) in ("grouped_mm", "eager")
 
 
+def test_experts_backend_resolves_transformers_auto_dispatch(model):
+    info = inspect_backbone(model)
+    prev = getattr(model.model.config, "_experts_implementation", None)
+    try:
+        model.model.config._experts_implementation = "auto"
+        assert experts_backend(info) == "grouped_mm"
+    finally:
+        model.model.config._experts_implementation = prev
+
+
 def test_moe_block_reproduces_the_module_bit_for_bit(model):
     """The relay's direct path (sub-module `.forward`) is the same computation as `layer.mlp(x)`."""
     layer = model.model.layers[4]
@@ -118,3 +128,42 @@ def test_attach_to_multimodal_wrapper():
     assert scar.last_telemetry.summary()["relay_fraction"] == 1.0
     scar.detach()
     assert torch.equal(logits_of(model, ids), base) and count_hooks(model) == 0
+
+
+def test_qwen3_moe_with_dense_prefix_mlp_only_layers():
+    """Real Qwen3Moe checkpoints often set `mlp_only_layers=[0]` (Layer 0 dense SwiGLU, Layers 1..L-1 Sparse-MoE)."""
+    from transformers import Qwen3MoeConfig, Qwen3MoeForCausalLM
+    from scar_moe import ScarConfig, ScarMoE, quantize_moe_experts_fp8, scan_anatomy
+    from scar_moe.backbone import inspect_backbone
+
+    torch.manual_seed(61)
+    q3_cfg = Qwen3MoeConfig(
+        vocab_size=256,
+        hidden_size=64,
+        intermediate_size=128,
+        moe_intermediate_size=32,
+        num_hidden_layers=6,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        num_experts=16,
+        num_experts_per_tok=4,
+        norm_topk_prob=True,
+        mlp_only_layers=[0],
+    )
+    model = Qwen3MoeForCausalLM(q3_cfg).eval()
+    info = inspect_backbone(model)
+    assert info.family == "standard_moe" and info.num_experts == 16 and info.top_k == 4
+
+    an = scan_anatomy(model)
+    assert an.graft_score.shape == (6, 16)
+    quantize_moe_experts_fp8(model)
+
+    ids = make_ids(batch=2, length=8, seed=62) % 250
+    base = logits_of(model, ids)
+    scar = ScarMoE.attach(model, ScarConfig.for_model(model, l_start=2, l_fork=3, l_end=4, organ_mode="aim_wemg_delta"))
+    scar.atlas.set_wemg(an)
+    scar.add_organ("q3_logic", "logic", rank=4, alpha=8.0, experts_per_layer=2, top_k=1, router_bias=True)
+    with scar.session("core=logic", force_relay_mask=True):
+        assert torch.equal(logits_of(model, ids), base)
+    scar.detach()
+    assert count_hooks(model) == 0

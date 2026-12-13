@@ -86,3 +86,32 @@ def test_losses_compose_on_adapter_outputs(model32):
     assert bool(scar.rho.grad) and bool(scar.verdict.P.grad.any()) and bool(scar.gate.proj.grad.any())
     assert bool(scar.organs["logic_plus"].layer(5).bank.lora.B_d.grad.any())
     assert all(p.grad is None for p in model32.parameters())
+
+
+def test_depth1_anchor_kl_loss_protects_confident_pass0_and_frees_uncertain_rows():
+    """Depth-1 anchor loss penalises relay drift on confident Pass-0 predictions while giving 0 loss on uncertain rows."""
+    from scar_moe.losses import depth1_anchor_kl_loss
+
+    # Row 0: high-confidence Pass-0 1-hop token (max prob > 0.99 > 0.70)
+    # Row 1: uncertain multi-hop Pass-0 token (uniform over 8 classes -> max prob = 0.125 <= 0.70)
+    base_logits = torch.zeros(2, 8, requires_grad=True)
+    with torch.no_grad():
+        base_logits[0, 0] = 8.0
+    relayed_logits = torch.zeros(2, 8, requires_grad=True)
+    with torch.no_grad():
+        relayed_logits[0, 1] = 4.0  # relay wrongly flips confident row 0!
+        relayed_logits[1, 3] = 5.0  # relay sharpens uncertain row 1 -> must NOT be penalised!
+
+    loss = depth1_anchor_kl_loss(relayed_logits, base_logits, confidence_threshold=0.70)
+    assert loss.item() > 1.0
+    loss.backward()
+    assert base_logits.grad is None, "base_logits must be treated as a detached teacher anchor"
+    assert relayed_logits.grad is not None
+    assert float(relayed_logits.grad[0].abs().sum()) > 0.1, "confident Pass-0 row must receive restorative gradient"
+    assert float(relayed_logits.grad[1].abs().sum()) == 0.0, "uncertain multi-hop row must have exact 0 anchor penalty"
+
+    # When all rows are uncertain, anchor loss is exact 0.0
+    uncertain_only = depth1_anchor_kl_loss(relayed_logits[1:], base_logits[1:].detach(), confidence_threshold=0.70)
+    assert uncertain_only.item() == 0.0
+    # Identical logits yield exact 0.0
+    assert depth1_anchor_kl_loss(base_logits.detach(), base_logits.detach(), confidence_threshold=0.70).item() == pytest.approx(0.0, abs=1e-6)

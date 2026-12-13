@@ -153,13 +153,17 @@ class ExpertAtlas(nn.Module):
         *,
         l_safe_min: int | None = None,
         warn_if_static: bool = False,
+        veto_quantile: float | None = 0.75,
     ) -> list[int]:
         """Routed experts `0..E-1` of `layer` ordered from safest grafting room to sharpest specialist.
 
         Never includes `shared_expert` (only indexes routed experts `0..E-1`).
-        - Hybrid Live + W-EMG (`has_live_drive` & `has_wemg`, 1.0 §2.2.B):
-            K_static = rank(0.5 * rank(router_kurtosis) + 0.5 * rank(out_kurtosis))
-            S_MoE    = 0.60 * rank(D_live) + 0.15 * rank(F_live) + 0.25 * K_static
+        - Hybrid Live + W-EMG with Hard Specialist Veto (`has_live_drive` & `has_wemg`):
+            With `veto_quantile` in `(0, 1]` (default `0.75`), uses disjunctive Noisy-OR static sharpness
+            `K_or = rank(1 - (1 - r_rk) * (1 - r_ok))` and elevates any room whose static specialist peak
+            `max(r_rk, r_ok, r_graft)` or live drive rank reaches `veto_quantile` into a protected barrier tier
+            so single-domain calibration never overwrites dormant code/multilingual specialists.
+            Pass `veto_quantile=None` for legacy linear rank fusion (`0.60*r_drive + 0.15*r_freq + 0.25*K_static`).
         - Live drive only (`has_live_drive`): `0.80 * rank(D_live) + 0.20 * rank(F_live)`
         - Empirical Stage-I `freq` + W-EMG (`has_statistics` & `has_wemg`): fused `rank(max_c F) + rank(graft_score)`
         - W-EMG static only (`has_wemg`): `wemg_graft_score` ascending (emits warning if `warn_if_static=True`)
@@ -169,6 +173,8 @@ class ExpertAtlas(nn.Module):
             raise ValueError(
                 f"layer {layer} is below l_safe_min={l_safe_min}: early lexical/scaffolding layers must not be grafted"
             )
+        if veto_quantile is not None and not 0.0 < float(veto_quantile) <= 1.0:
+            raise ValueError(f"veto_quantile must be None or in (0, 1], got {veto_quantile!r}")
         if self.has_live_drive:
             dev = self.wemg_live_drive.device
             r_drive = normalized_rank(self.wemg_live_drive[layer].float())
@@ -176,8 +182,16 @@ class ExpertAtlas(nn.Module):
             if self.has_wemg:
                 r_rk = normalized_rank(self.wemg_router_kurtosis[layer].float().to(dev))
                 r_ok = normalized_rank(self.wemg_out_kurtosis[layer].float().to(dev))
-                k_static = normalized_rank(0.5 * r_rk + 0.5 * r_ok)
-                s_moe = 0.60 * r_drive + 0.15 * r_freq + 0.25 * k_static
+                if veto_quantile is None:
+                    k_static = normalized_rank(0.5 * r_rk + 0.5 * r_ok)
+                    s_moe = 0.60 * r_drive + 0.15 * r_freq + 0.25 * k_static
+                else:
+                    r_gs = normalized_rank(self.wemg_graft_score[layer].float().to(dev))
+                    k_or = normalized_rank(1.0 - (1.0 - r_rk) * (1.0 - r_ok))
+                    k_peak = torch.maximum(torch.maximum(r_rk, r_ok), r_gs)
+                    s_base = 0.60 * r_drive + 0.15 * r_freq + 0.25 * k_or
+                    protected = (torch.maximum(r_drive, k_peak) >= float(veto_quantile)).float()
+                    s_moe = s_base + protected * (1.0 + s_base)
                 return torch.sort(s_moe, stable=True).indices.tolist()
             return torch.sort(0.80 * r_drive + 0.20 * r_freq, stable=True).indices.tolist()
         if self.has_wemg and self.has_statistics:
@@ -378,15 +392,26 @@ class DenseAtlas(nn.Module):
         for name in self.state_dict():
             getattr(self, name).copy_(getattr(other, name).to(getattr(self, name)))
 
-    def graft_order(self, layer: int) -> list[int]:
+    def graft_order(self, layer: int, *, veto_quantile: float | None = 0.80) -> list[int]:
         """Neurons of `layer` ordered from safest grafting room to sharpest specialist.
 
         Fuses live residual drive (75%, catching massive-activation backbone/sink neurons) with W-EMG output
-        kurtosis (25%, protecting rare vocabulary specialists) when both are present — empirically 6.8x safer
-        than random on Qwen3.5-9B-Base (+2.61% vs +17.74% random at 10% late-half wipe).
+        kurtosis (25%, protecting rare vocabulary specialists), plus an optional hard specialist veto barrier
+        (`veto_quantile=0.80`; pass `None` for legacy linear rank fusion).
         """
+        if veto_quantile is not None and not 0.0 < float(veto_quantile) <= 1.0:
+            raise ValueError(f"veto_quantile must be None or in (0, 1], got {veto_quantile!r}")
         if bool(self.live_scanned.item()) and bool(self.wemg_scanned.item()):
-            fused = 0.75 * normalized_rank(self.live_drive[layer]) + 0.25 * normalized_rank(self.out_kurtosis[layer])
+            r_ld = normalized_rank(self.live_drive[layer].float())
+            r_ok = normalized_rank(self.out_kurtosis[layer].float())
+            s_base = 0.75 * r_ld + 0.25 * r_ok
+            if veto_quantile is None:
+                fused = s_base
+            else:
+                r_gs = normalized_rank(self.graft_score[layer].float())
+                k_peak = torch.maximum(r_ok, r_gs)
+                protected = (torch.maximum(r_ld, k_peak) >= float(veto_quantile)).float()
+                fused = s_base + protected * (1.0 + s_base)
             return torch.sort(fused, stable=True).indices.tolist()
         if bool(self.live_scanned.item()):
             return torch.sort(self.live_drive[layer], stable=True).indices.tolist()

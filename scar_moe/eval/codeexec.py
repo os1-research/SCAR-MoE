@@ -159,10 +159,12 @@ def extract_code_lenient(model_output: str) -> tuple[str, dict[str, Any]]:
 
 def _environment(workdir: str) -> dict[str, str]:
     """A minimal environment: nothing of the caller's (tokens, proxies, CUDA devices) reaches candidate code."""
-    return {
+    env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": workdir,
         "TMPDIR": workdir,
+        "TEMP": workdir,
+        "TMP": workdir,
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
         "OMP_NUM_THREADS": "1",
@@ -170,6 +172,12 @@ def _environment(workdir: str) -> dict[str, str]:
         "MKL_NUM_THREADS": "1",
         "CUDA_VISIBLE_DEVICES": "",
     }
+    if os.name == "nt":
+        for win_key in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"):
+            val = os.environ.get(win_key)
+            if val:
+                env[win_key] = val
+    return env
 
 
 def _kill(process: subprocess.Popen) -> None:

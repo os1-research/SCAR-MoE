@@ -160,13 +160,21 @@ class EpistemicBrake(nn.Module):
         return kappa * weight.to(self.v_brake).unsqueeze(-1) * self.v_brake
 
 
-def commit_gain(u0: Tensor, rho: Tensor, weighting: str = "straight_through") -> Tensor:
+def commit_gain(
+    u0: Tensor,
+    rho: Tensor,
+    weighting: str = "straight_through",
+    *,
+    u_final: Tensor | None = None,
+) -> Tensor:
     """Per-row commit gain (A13), float32 `(n,)`.
 
-    straight_through: `rho * (1 + u - u.detach())`: the value is `rho` for every relayed row, however small the
-                      gate's `u` is, while the gradient still reaches the gate through `u`.
-    soft:             `rho * u` (the relay is committed in proportion to the entry-gate uncertainty).
-    hard:             `rho`, with no gradient to the gate.
+    straight_through:     `rho * (1 + u - u.detach())`: exact `rho` value while keeping entry-gate gradient.
+    soft:                 `rho * u` (the relay is committed in proportion to the entry-gate uncertainty).
+    hard:                 `rho`, with no gradient to the gate.
+    adaptive_uncertainty: `rho * clamp(2 * min(u0, u_final), 0, 1)`: suppresses 1-hop Relay Overshoot when the
+                          post-cycle exit probe `u_final` settles low while committing full `rho` on genuinely
+                          uncertain multi-hop tokens.
     """
     u = u0.to(rho)
     if weighting == "straight_through":
@@ -175,11 +183,21 @@ def commit_gain(u0: Tensor, rho: Tensor, weighting: str = "straight_through") ->
         return rho * u
     if weighting == "hard":
         return rho * torch.ones_like(u)
+    if weighting == "adaptive_uncertainty":
+        uf = u if u_final is None else u_final.to(rho)
+        return rho * torch.clamp(2.0 * torch.minimum(u, uf), 0.0, 1.0)
     raise ValueError(f"unknown commit_weighting {weighting!r}")
 
 
 def commit(
-    h_end0: Tensor, fused: Tensor, u0: Tensor, rho: Tensor, brake_term: Tensor, weighting: str = "straight_through"
+    h_end0: Tensor,
+    fused: Tensor,
+    u0: Tensor,
+    rho: Tensor,
+    brake_term: Tensor,
+    weighting: str = "straight_through",
+    *,
+    u_final: Tensor | None = None,
 ) -> Tensor:
     """`H_out = H_end0 + gain * (fused - H_end0) + brake_term` with `gain = commit_gain(u0, rho, weighting)`.
 
@@ -188,6 +206,6 @@ def commit(
     `H_end0` bit for bit (a bf16 -> float32 -> bf16 round trip is exact).
     """
     base = h_end0.to(fused)
-    gain = commit_gain(u0, rho, weighting).to(fused).unsqueeze(-1)
+    gain = commit_gain(u0, rho, weighting, u_final=u_final).to(fused).unsqueeze(-1)
     delta = gain * (fused - base) + brake_term.to(fused)
     return (base + delta).to(h_end0)

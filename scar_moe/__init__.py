@@ -23,6 +23,7 @@ _LAZY = {
     "inspect_organ_wemg": "scar_moe.wemg",
     "measure_dense_live_drive": "scar_moe.wemg",
     "measure_moe_live_drive": "scar_moe.wemg",
+    "build_multidomain_calibration_slate": "scar_moe.wemg",
     "verify_safe_rooms_live": "scar_moe.wemg",
     "match_param_budget": "scar_moe.organs",
     "recommended_aim_fraction": "scar_moe.organs",
@@ -34,6 +35,9 @@ _LAZY = {
     "CleanAbort": "scar_moe.resource_guard",
     "DiskShardNGramEmbedding": "scar_moe.resource_guard",
     "load_qwen4_streaming": "scar_moe.resource_guard",
+    "depth1_anchor_kl_loss": "scar_moe.losses",
+    "dequantize_weight": "scar_moe.backbone",
+    "quantize_moe_experts_fp8": "scar_moe.backbone",
 }
 
 

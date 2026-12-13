@@ -95,14 +95,15 @@ _ROWS = 256  # float32 work on (rows, vocabulary) logits is done on at most this
 # ---------------------------------------------------------------------------------------------- metrics (torch)
 def geodesic_angle(clean: Any, perturbed: Any) -> Any:
     """Angle in `[0, pi]` between `clean (..., D)` and `perturbed (..., D)` on the unit sphere, in float32:
-    `2 * asin(clip(||u - v|| / 2, 0, 1))` with `u`, `v` the normalised vectors."""
+    `2 * atan2(||u - v||, ||u + v||)` (Kahan's formula: numerically accurate at both 0 and pi)."""
     import torch
     import torch.nn.functional as F
 
     u = F.normalize(clean.float(), p=2, dim=-1, eps=1e-12)
     v = F.normalize(perturbed.float(), p=2, dim=-1, eps=1e-12)
-    chord = torch.linalg.vector_norm(u - v, ord=2, dim=-1)
-    return 2.0 * torch.asin(torch.clamp(0.5 * chord, min=0.0, max=1.0))
+    diff_norm = torch.linalg.vector_norm(u - v, ord=2, dim=-1)
+    sum_norm = torch.linalg.vector_norm(u + v, ord=2, dim=-1)
+    return 2.0 * torch.atan2(diff_norm, sum_norm)
 
 
 def fisher_rao_distance(logits_clean: Any, logits_perturbed: Any) -> Any:
@@ -287,6 +288,7 @@ def seismic_probe(
     *,
     read_layer: int | None = None,
     max_batch: int | None = None,
+    mode: str = "full",
 ) -> dict[str, Any]:
     """Perturbation response of one prompt (see the module docstring), from one forward of `1 + k` copies
     (or micro-batched passes of `<= max_batch` when `max_batch < 1 + k` for tight unified-memory budgets).
@@ -303,10 +305,16 @@ def seismic_probe(
     read_layer: decoder layer whose output is compared; default `L - 2`. It must not be below `layer`.
     max_batch:  optional upper bound on concurrent batch size; when `< 1 + k`, runs clean `Batch = 1` first
                 and perturbed micro-batches of size `<= max_batch` (mathematically identical in FP32).
+    mode:       `"full"` (default: re-runs all layers on perturbed copies) or `"fast_tail"` (caches the clean
+                `layers[inject]` output from Pass 1 and skips all matmuls/attention in `layers[0..inject]` during
+                perturbed passes, replaying only `layers[inject + 1..L - 1]`).
     """
     import torch
 
     from .system import input_device
+
+    if mode not in ("full", "fast_tail"):
+        raise ValueError(f"seismic_probe mode must be 'full' or 'fast_tail', got {mode!r}")
 
     prompt = [int(token) for token in prompt]
     if not prompt:
@@ -363,14 +371,58 @@ def seismic_probe(
         with torch.no_grad():
             return model(**arguments).logits[:, -1]
 
-    if max_batch is not None and 1 <= int(max_batch) < 1 + k:
-        mb = int(max_batch)
+    if float(eps) == 0.0:
+        clean_cap_zero: dict[str, Any] = {}
+
+        def _cap_zero(_m: Any, _a: Any, output: Any) -> None:
+            clean_cap_zero["read"] = _tensor(output)[0, -1].detach().clone()
+
+        h_zero = layers[read].register_forward_hook(_cap_zero)
+        try:
+            clean_logits_zero = _run_forward(1)
+        finally:
+            h_zero.remove()
+        if "read" not in clean_cap_zero:
+            raise RuntimeError("the decoder layers were not called: the probe hooks saw no output")
+        zeros_k = [0.0] * int(k)
+        out_zero: dict[str, Any] = {
+            "angle": 0.0,
+            "fr": 0.0,
+            "combo": 0.0,
+            "angle_k": zeros_k,
+            "fr_k": list(zeros_k),
+            "theta_in": 0.0,
+            **_distribution_signals(clean_logits_zero[:1])[0],
+            "layer": inject,
+            "read_layer": read,
+            "num_layers": count,
+            "k": int(k),
+            "eps": 0.0,
+            "state_size": int(clean_cap_zero["read"].shape[-1]),
+        }
+        if gate_mods:
+            out_zero["gate_fr"] = 0.0
+        return out_zero
+
+    if mode == "fast_tail" or (max_batch is not None and 1 <= int(max_batch) < 1 + k):
+        mb = int(k) if max_batch is None else max(1, min(int(max_batch), int(k)))
         # Pass 1: clean prompt (Batch = 1)
         clean_cap: dict[str, Any] = {}
         clean_gates: dict[int, Any] = {}
+        early_templates: dict[int, Any] = {}
+
+        def _mk_early_tpl(li: int):
+            def _hk(_m: Any, _a: Any, output: Any) -> None:
+                early_templates[li] = output
+
+            return _hk
 
         def _cap_clean_in(_m: Any, _a: Any, output: Any) -> None:
-            clean_cap["in"] = _tensor(output)[0, -1].detach().clone()
+            seq_state = _tensor(output)
+            clean_cap["in"] = seq_state[0, -1].detach().clone()
+            if mode == "fast_tail":
+                clean_cap["in_seq"] = seq_state.detach().clone()
+                clean_cap["in_tpl"] = output
             if inject == read:
                 clean_cap["read"] = clean_cap["in"]
 
@@ -386,6 +438,9 @@ def seismic_probe(
             return _hk
 
         handles = [layers[inject].register_forward_hook(_cap_clean_in)]
+        if mode == "fast_tail":
+            for li_early in range(inject):
+                handles.append(layers[li_early].register_forward_hook(_mk_early_tpl(li_early)))
         if read != inject:
             handles.append(layers[read].register_forward_hook(_cap_clean_read))
         for li, gmod in gate_mods:
@@ -403,20 +458,12 @@ def seismic_probe(
 
         pert_in_list, pert_read_list, pert_logits_list = [], [], []
         gate_fr_acc: dict[int, list[float]] = {li: [] for li, _ in gate_mods}
+        _missing = object()
         for s in range(0, k, mb):
             e = min(k, s + mb)
             cur_b = e - s
             chunk_dirs = directions[s:e]
             step_cap: dict[str, Any] = {}
-
-            def _inj(_m: Any, _a: Any, output: Any, _dirs=chunk_dirs) -> Any:
-                state = _tensor(output)
-                changed = state.clone()
-                changed[:, -1] = (changed[:, -1].float() + float(eps) * scale * _dirs.to(state.device)).to(state.dtype)
-                step_cap["in"] = changed[:, -1].detach().clone()
-                if inject == read:
-                    step_cap["read"] = step_cap["in"]
-                return _replaced(output, changed)
 
             def _rd(_m: Any, _a: Any, output: Any) -> None:
                 step_cap["read"] = _tensor(output)[:, -1].detach().clone()
@@ -431,7 +478,58 @@ def seismic_probe(
 
                 return _hk
 
-            hs = [layers[inject].register_forward_hook(_inj)]
+            hs = []
+            saved_forwards: list[tuple[int, Any]] = []
+            if mode == "fast_tail":
+                clean_seq = clean_cap["in_seq"]
+                inject_tpl = clean_cap["in_tpl"]
+                saved_forwards = [
+                    (li_s, layers[li_s].__dict__.get("forward", _missing)) for li_s in range(inject + 1)
+                ]
+                for li_early in range(inject):
+                    tpl_e = early_templates.get(li_early)
+
+                    def _mk_skip(_tpl: Any = tpl_e):
+                        def _skip(hidden_states: Any, *_args: Any, **_kwargs: Any) -> Any:
+                            return hidden_states if _tpl is None else _replaced(_tpl, hidden_states)
+
+                        return _skip
+
+                    layers[li_early].forward = _mk_skip()
+
+                def _inject_cached(
+                    hidden_states: Any,
+                    *_args: Any,
+                    _dirs: Any = chunk_dirs,
+                    _b: int = cur_b,
+                    _seq: Any = clean_seq,
+                    _tpl: Any = inject_tpl,
+                    **_kwargs: Any,
+                ) -> Any:
+                    changed = _seq.expand(_b, -1, -1).clone()
+                    changed[:, -1] = (
+                        changed[:, -1].float() + float(eps) * scale * _dirs.to(changed.device)
+                    ).to(changed.dtype)
+                    step_cap["in"] = changed[:, -1].detach().clone()
+                    if inject == read:
+                        step_cap["read"] = step_cap["in"]
+                    return _replaced(_tpl, changed)
+
+                layers[inject].forward = _inject_cached
+            else:
+                def _inj(_m: Any, _a: Any, output: Any, _dirs=chunk_dirs) -> Any:
+                    state = _tensor(output)
+                    changed = state.clone()
+                    changed[:, -1] = (changed[:, -1].float() + float(eps) * scale * _dirs.to(state.device)).to(
+                        state.dtype
+                    )
+                    step_cap["in"] = changed[:, -1].detach().clone()
+                    if inject == read:
+                        step_cap["read"] = step_cap["in"]
+                    return _replaced(output, changed)
+
+                hs.append(layers[inject].register_forward_hook(_inj))
+
             if read != inject:
                 hs.append(layers[read].register_forward_hook(_rd))
             for li, gmod in gate_mods:
@@ -441,6 +539,11 @@ def seismic_probe(
             finally:
                 for h in hs:
                     h.remove()
+                for li_s, orig_fn in saved_forwards:
+                    if orig_fn is _missing:
+                        layers[li_s].__dict__.pop("forward", None)
+                    else:
+                        layers[li_s].__dict__["forward"] = orig_fn
             pert_in_list.append(step_cap["in"])
             pert_read_list.append(step_cap["read"])
             pert_logits_list.append(plog)
@@ -539,6 +642,8 @@ def auroc_array(values: Any, labels: Any) -> float:
     """`stats.auroc` for numpy arrays (average ranks on ties), fast enough to be bootstrapped."""
     import numpy as np
 
+    labels = np.asarray(labels, dtype=bool)
+    values = np.asarray(values, dtype=np.float64)
     positives = int(labels.sum())
     negatives = labels.size - positives
     if not positives or not negatives:
